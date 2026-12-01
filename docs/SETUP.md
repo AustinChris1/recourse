@@ -94,38 +94,15 @@ Create these under your own GitHub account, each with a README so it has a `main
 
 Optionally copy [`examples/recourse.yml`](../examples/recourse.yml) to `.github/recourse.yml` in each demo repo. For the demo, set `mode: gate` and `grace_minutes: 10` so unattested PRs close quickly (the default `bypass-only` never closes anything). Without the file, the defaults apply (1 CCD fee, 60 minutes).
 
-### 2.2 The GitHub App
+### 2.2 The GitHub App (one click)
 
-Go to GitHub → **Settings → Developer settings → GitHub Apps → New GitHub App**.
-
-| Field | Value |
-|---|---|
-| GitHub App name | `recourse-<you>` (must be unique on GitHub) |
-| Homepage URL | your repo URL |
-| Webhook → Active | **Untick it for now.** Part 6 turns it on with the Vercel URL. |
-| Repository permissions → **Administration** | **Read and write** (the pull-request bypass list needs it) |
-| Repository permissions → Contents | Read and write |
-| Repository permissions → Issues | Read and write |
-| Repository permissions → Pull requests | Read and write |
-| Repository permissions → Metadata | Read-only (selected automatically) |
-| Subscribe to events | **Pull request** |
-| Where can this App be installed? | Only on this account |
-
-Click **Create GitHub App**, then:
-
-1. Copy the **App ID** into `GITHUB_APP_ID`.
-2. Scroll to **Private keys** → **Generate a private key**. A `.pem` file downloads. Move it to the project folder as `recourse-app.pem`; `GITHUB_APP_PRIVATE_KEY_PATH=./recourse-app.pem` already points there.
-3. In the App's left menu, click **Install App** → your account → **Only select repositories** → choose `recourse-trust`, `recourse-demo-a` and `recourse-demo-b` → **Install**.
-
-Then set the rest of this group in `.env`:
-
-```env
-RECOURSE_TRUST_REPO=<you>/recourse-trust
-RECOURSE_ADMIN_TOKEN=<any long random string>
-GITHUB_WEBHOOK_SECRET=<another long random string>
+```bash
+pnpm github:app --name recourse-<you>
 ```
 
-You can generate random strings with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+Your browser opens a page with every permission and the webhook already filled in (Administration, Contents, Issues and Pull requests: write; Pull request events; webhook to `https://recourse-kohl.vercel.app/github/webhook`). Click **Continue to GitHub**, then **Create GitHub App**. The script saves the App ID, the private key (`recourse-app.pem`) and the webhook secret into `.env` without printing them, then sends you to the install page: choose **Only select repositories**, pick `recourse-trust`, `recourse-demo-a` and `recourse-demo-b`, and click **Install**.
+
+The App name must be unique on GitHub; if `recourse-<you>` is taken, pick another.
 
 ### 2.3 Turn on a pull-request limit (this makes the bypass visible)
 
@@ -266,7 +243,7 @@ What changes on Vercel: there's no poll loop, so GitHub sends webhooks. The audi
 1. Push the project to GitHub (public, since the submission needs a public repo).
 2. In Vercel: **Add New → Project → Import** your repo. `vercel.json` sets everything: Vite builds the site into `public/` and the API runs as the function `api/index.ts`. Deploy once; the site works immediately and the gatekeeper reports itself as not connected until step 4.
 3. Nothing to add for storage: the gatekeeper writes its audit log to the trust repo through the GitHub App. (Upstash Redis still works if you prefer it: set `KV_REST_API_URL` and `KV_REST_API_TOKEN`.)
-4. In **Settings → Environment Variables**, add everything from your `.env` except the local-only lines, with these differences:
+4. Push your settings from `.env` to Vercel with `pnpm vercel:env` (values go over stdin and are never printed; it also generates `RECOURSE_ADMIN_TOKEN` and `CRON_SECRET` if missing). It sets these, with these differences from your local file:
 
    | Variable | Value on Vercel |
    |---|---|

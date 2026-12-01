@@ -18,7 +18,10 @@
     "typecheck": "tsc --noEmit && tsc -p web/tsconfig.json",
     "test": "vitest run",
     "dev:web": "vite",
-    "build:web": "vite build"
+    "build:web": "vite build",
+    "github:app": "tsx src/scripts/github-app.ts",
+    "vercel:env": "tsx src/scripts/vercel-env.ts",
+    "env:init": "tsx src/scripts/init-env.ts"
   },
   "license": "MIT",
   "dependencies": {
