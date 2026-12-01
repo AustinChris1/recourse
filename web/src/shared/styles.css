@@ -22,6 +22,7 @@
 
 @layer base {
   html {
+    color-scheme: dark;
     background: var(--color-ink);
     color: var(--color-paper);
     font-family: var(--font-display);

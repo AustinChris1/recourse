@@ -1,7 +1,8 @@
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { BadgeCheck, Coins, DoorOpen, GitPullRequest, KeyRound, Undo2, type LucideIcon } from "lucide-react";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { dotX, MARK_SIZE } from "../shared/Mark";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -13,60 +14,75 @@ export interface Station {
   live?: ReactNode;
 }
 
+// Station layout in a 100 x 700 design space; the path is drawn in real pixels so dash math stays exact.
 const H = 700;
 const pos = (i: number) => ({ x: i % 2 === 0 ? 40 : 60, y: 70 + i * 100 });
 
-// One continuous path through every station, ending in the mark's leg: down, then hooked back to a dot.
-function desktopPath(n: number) {
-  let d = `M 4.6 0 C 4.6 34, ${pos(0).x} 26, ${pos(0).x} ${pos(0).y}`;
+function desktopPath(n: number, w: number, h: number, startX: number) {
+  const X = (x: number) => (x / 100) * w;
+  const Y = (y: number) => (y / H) * h;
+  const p0 = pos(0);
+  let d = `M ${startX} 0 C ${startX} ${Y(36)}, ${X(p0.x)} ${Y(24)}, ${X(p0.x)} ${Y(p0.y)}`;
   for (let i = 1; i < n; i++) {
     const a = pos(i - 1);
     const b = pos(i);
-    d += ` C ${a.x} ${a.y + 55}, ${b.x} ${b.y - 55}, ${b.x} ${b.y}`;
+    d += ` C ${X(a.x)} ${Y(a.y + 55)}, ${X(b.x)} ${Y(b.y - 55)}, ${X(b.x)} ${Y(b.y)}`;
   }
-  const last = pos(n - 1);
-  d += ` C ${last.x} ${last.y + 50}, ${last.x + 16} ${last.y + 74}, ${last.x - 4} ${last.y + 90} L ${last.x - 34} ${last.y + 90}`;
+  const l = pos(n - 1);
+  d += ` C ${X(l.x)} ${Y(l.y + 50)}, ${X(l.x + 16)} ${Y(l.y + 74)}, ${X(l.x - 4)} ${Y(l.y + 90)} L ${X(l.x - 34)} ${Y(l.y + 90)}`;
   return d;
 }
 
 export function Journey({ stations }: { stations: Station[] }) {
   const root = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ w: number; h: number }>();
+
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const ctx = gsap.context(() => {
-      const paths = el.querySelectorAll<SVGPathElement>("[data-line]");
+      const path = el.querySelector<SVGPathElement>("[data-line]");
+      const spine = el.querySelector<HTMLElement>("[data-spine]");
       const nodes = el.querySelectorAll<HTMLElement>("[data-station]");
       if (reduce) {
-        gsap.set(paths, { strokeDashoffset: 0 });
+        if (path) gsap.set(path, { strokeDashoffset: 0 });
+        if (spine) gsap.set(spine, { scaleY: 1 });
         nodes.forEach((n) => n.classList.add("is-lit"));
         return;
       }
-      gsap.fromTo(paths, { strokeDashoffset: 1 }, { strokeDashoffset: 0, ease: "none", scrollTrigger: { trigger: el, start: "top 72%", end: "bottom 72%", scrub: 0.5 } });
+      const st = { trigger: el, start: "top 72%", end: "bottom 72%", scrub: 0.5 };
+      if (path) gsap.fromTo(path, { strokeDashoffset: 1 }, { strokeDashoffset: 0, ease: "none", scrollTrigger: st });
+      if (spine) gsap.fromTo(spine, { scaleY: 0 }, { scaleY: 1, ease: "none", scrollTrigger: st });
       nodes.forEach((n) =>
-        ScrollTrigger.create({
-          trigger: n,
-          start: "top 72%",
-          onEnter: () => n.classList.add("is-lit"),
-          onLeaveBack: () => n.classList.remove("is-lit"),
-        }),
+        ScrollTrigger.create({ trigger: n, start: "top 72%", onEnter: () => n.classList.add("is-lit"), onLeaveBack: () => n.classList.remove("is-lit") }),
       );
     }, el);
     return () => ctx.revert();
-  }, [stations.length]);
+  }, [stations.length, size?.w, size?.h]);
 
   const last = pos(stations.length - 1);
+  const d = size ? desktopPath(stations.length, size.w, size.h, dotX(MARK_SIZE.desktop)) : "";
 
   return (
     <div ref={root} className="relative mx-auto w-full max-w-[1240px] px-6">
       {/* desktop: the meandering line */}
-      <div className="relative hidden md:block" style={{ height: stations.length * 330 + 220 }}>
-        <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" aria-hidden>
-          <path d={desktopPath(stations.length)} fill="none" stroke="var(--color-line)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-          <path data-line d={desktopPath(stations.length)} pathLength={1} strokeDasharray="1" strokeDashoffset="1" fill="none" stroke="var(--color-seal)" strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-        </svg>
+      <div ref={field} className="relative hidden md:block" style={{ height: stations.length * 330 + 220 }}>
+        {size && (
+          <svg className="absolute inset-0 overflow-visible" width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} aria-hidden>
+            <path d={d} fill="none" stroke="var(--color-line)" strokeWidth={2} />
+            <path data-line d={d} pathLength={1} strokeDasharray="1 1" strokeDashoffset="1" fill="none" stroke="var(--color-seal)" strokeWidth={3} strokeLinecap="round" />
+          </svg>
+        )}
         <span className="absolute size-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-seal shadow-[0_6px_24px_-4px_rgba(228,87,46,0.6)]" style={{ left: `${last.x - 34}%`, top: `${((last.y + 90) / H) * 100}%` }} aria-hidden />
         {stations.map((s, i) => {
           const p = pos(i);
@@ -90,15 +106,16 @@ export function Journey({ stations }: { stations: Station[] }) {
         })}
       </div>
 
-      {/* mobile: a straight line down the left edge */}
-      <ol className="relative flex flex-col gap-14 pl-12 md:hidden">
-        <svg className="absolute left-[19px] top-0 h-full w-1 overflow-visible" viewBox="0 0 2 100" preserveAspectRatio="none" aria-hidden>
-          <path d="M1 0 V100" stroke="var(--color-line)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-          <path data-line d="M1 0 V100" pathLength={1} strokeDasharray="1" strokeDashoffset="1" stroke="var(--color-seal)" strokeWidth={3} vectorEffect="non-scaling-stroke" />
-        </svg>
+      {/* mobile: a straight rule continuing from the mobile mark's dot */}
+      <ol className="relative flex flex-col gap-14 pb-4 pl-[4.5rem] md:hidden" style={{ ["--spine" as string]: `${dotX(MARK_SIZE.mobile)}px` }}>
+        <span className="absolute left-[calc(var(--spine)-1px)] top-0 h-full w-0.5 bg-line" aria-hidden />
+        <span data-spine className="absolute left-[calc(var(--spine)-1.5px)] top-0 h-full w-[3px] origin-top rounded-full bg-seal" aria-hidden />
         {stations.map((s) => (
           <li key={s.title} data-station className="group relative">
-            <span className="absolute -left-12 top-0 grid size-10 place-items-center rounded-full border-2 border-line bg-ink text-mute transition-colors duration-500 group-[.is-lit]:border-seal group-[.is-lit]:bg-seal group-[.is-lit]:text-ink">
+            <span
+              className="absolute top-0 grid size-8 -translate-x-1/2 place-items-center rounded-full border-2 border-line bg-ink text-mute transition-colors duration-500 group-[.is-lit]:border-seal group-[.is-lit]:bg-seal group-[.is-lit]:text-ink"
+              style={{ left: `calc(var(--spine) - 4.5rem)` }}
+            >
               <s.icon className="size-4" aria-hidden />
             </span>
             <div className="opacity-50 transition-opacity duration-700 group-[.is-lit]:opacity-100">
@@ -121,5 +138,3 @@ function StationText({ s }: { s: Station }) {
     </div>
   );
 }
-
-export const STATION_ICONS = { GitPullRequest, BadgeCheck, KeyRound, Coins, DoorOpen, Undo2 };

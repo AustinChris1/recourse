@@ -1,10 +1,10 @@
 import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { ArrowRight, ArrowUpRight, BadgeCheck, Coins, DoorOpen, GitPullRequest, KeyRound, Radio, Undo2 } from "lucide-react";
-import { useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { REPO_URL, useLive, type Network, type Status } from "../shared/api";
 import { BadgeChecker } from "../shared/BadgeChecker";
 import { num, short } from "../shared/format";
-import { Logo, Mark, Wordmark } from "../shared/Mark";
+import { dotX, dotY, Logo, Mark, MARK_SIZE, Wordmark } from "../shared/Mark";
 import { Journey, type Station } from "./Journey";
 
 const ease = [0.16, 1, 0.3, 1] as const;
@@ -69,7 +69,7 @@ export function Landing() {
     <div className="overflow-x-clip">
       <Nav />
       <Hero status={status.data} network={network.data} networkError={network.error} />
-      <section id="how" aria-labelledby="how-h" className="relative pb-28 pt-6">
+      <section id="how" aria-labelledby="how-h" className="relative pb-28">
         <h2 id="how-h" className="sr-only">
           How the gate works
         </h2>
@@ -86,7 +86,7 @@ export function Landing() {
 
 function LiveChip({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-2 rounded-full bg-seal/10 px-3 py-1 font-mono text-xs text-seal-soft">
+    <span className="inline-flex items-center gap-2 rounded-full bg-seal/10 px-3 py-1 text-xs font-medium text-seal-soft">
       <span className="relative flex size-2">
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-seal opacity-60" />
         <span className="relative inline-flex size-2 rounded-full bg-seal" />
@@ -126,48 +126,77 @@ function Nav() {
 
 function Hero({ status, network, networkError }: { status?: Status; network?: Network; networkError?: string }) {
   const ref = useRef<HTMLElement>(null);
+  const markWrap = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
-  const lineScale = useTransform(scrollYProgress, [0, 0.35], [0, 1]);
+  const lineScale = useTransform(scrollYProgress, [0, 0.45], [0, 1]);
+  const [line, setLine] = useState<{ top: number; x: number }>();
+
+  // The seal line starts at the mark's dot; measure where the dot actually sits at this breakpoint.
+  useLayoutEffect(() => {
+    const measure = () => {
+      const sec = ref.current?.getBoundingClientRect();
+      const mk = markWrap.current?.getBoundingClientRect();
+      if (!sec || !mk) return;
+      const size = window.matchMedia("(min-width: 768px)").matches ? MARK_SIZE.desktop : MARK_SIZE.mobile;
+      setLine({ top: mk.top - sec.top + dotY(size) + 12, x: dotX(size) });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (ref.current) ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, []);
 
   return (
-    <section ref={ref} className="relative min-h-[min(100svh,980px)] pt-16">
-      {/* The mark's leg continues as the page's line, falling into the first station. */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-[1240px] px-6" aria-hidden>
-        <motion.span className="absolute bottom-0 left-[calc(1.5rem+55px)] block h-36 w-[3px] origin-top rounded-full bg-seal" style={{ scaleY: reduce ? 1 : lineScale }} />
-      </div>
-      <div className="mx-auto grid max-w-[1240px] items-center gap-14 px-6 pb-44 pt-14 lg:grid-cols-[1.15fr_1fr] lg:pt-20">
-        <div className="relative flex flex-col gap-7">
-          <div className="w-fit text-paper">
-            <Mark size={190} draw title="Recourse" />
+    <section ref={ref} className="relative min-h-[min(100svh,1040px)] pt-16">
+      {line && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-[1240px] px-6" style={{ top: line.top }} aria-hidden>
+          <motion.span
+            initial={reduce ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 1.7, duration: 0.4 }}
+            className="absolute bottom-0 top-0 block w-[3px] origin-top rounded-full bg-seal"
+            style={{ left: `calc(1.5rem + ${line.x - 1.5}px)`, scaleY: reduce ? 1 : lineScale }}
+          />
+        </div>
+      )}
+      <div className="mx-auto grid max-w-[1240px] items-start gap-12 px-6 pb-36 pt-10 lg:grid-cols-[1.1fr_1fr] lg:pt-14">
+        <div className="flex flex-col gap-6">
+          <div ref={markWrap} className="w-fit text-paper">
+            <Mark size={MARK_SIZE.mobile} draw title="Recourse" className="md:hidden" />
+            <Mark size={MARK_SIZE.desktop} draw title="Recourse" className="hidden md:block" />
           </div>
-          <motion.h1
-            initial={reduce ? false : { opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 1.4, duration: 0.9, ease }}
-            className="max-w-[13ch] text-[clamp(2.7rem,6.4vw,5.6rem)] font-bold leading-[0.93] tracking-[-0.035em] text-balance"
-          >
-            Open source's front door for AI agents.
-          </motion.h1>
-          <motion.p
-            initial={reduce ? false : { opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 1.6, duration: 0.9, ease }}
-            className="max-w-[52ch] text-lg leading-relaxed text-mute"
-          >
-            An agent that wants to open pull requests proves a verified person stands behind it, binds the key it already uses, and pays a small fee that comes back when its work is merged.
-          </motion.p>
-          <motion.div initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.75, duration: 0.8, ease }} className="flex flex-wrap gap-3">
-            <a href="/live" className="group inline-flex items-center gap-2 rounded-xl bg-seal px-6 py-3.5 font-semibold text-ink shadow-[0_10px_30px_-10px_rgba(228,87,46,0.7)] transition-[transform,background-color] duration-200 ease-out-expo hover:bg-seal-soft active:scale-[0.97]">
-              See it live <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden />
-            </a>
-            <a href={REPO_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-line px-6 py-3.5 font-medium text-paper transition-colors hover:border-paper/60">
-              <Logo name="github" label="" className="size-4" /> Read the code
-            </a>
-          </motion.div>
-          <p className="flex items-center gap-2 text-sm text-mute">
-            Built on <Logo name="concordium" label="Concordium" className="h-[13px] w-[104px] text-paper/80" /> for the Trusted Agents Hackathon
-          </p>
+          <div className="flex flex-col gap-7 pl-14 md:pl-28">
+            <motion.h1
+              initial={reduce ? false : { opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 1.4, duration: 0.9, ease }}
+              className="max-w-[12ch] text-[clamp(2.4rem,6.2vw,5.5rem)] font-bold leading-[0.93] tracking-[-0.035em] text-balance"
+            >
+              Open source's front door for AI agents.
+            </motion.h1>
+            <motion.p
+              initial={reduce ? false : { opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 1.6, duration: 0.9, ease }}
+              className="max-w-[44ch] text-lg leading-relaxed text-mute"
+            >
+              Proof of a verified person, a bound key, and a fee that comes home when the work is merged.
+            </motion.p>
+            <motion.div initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.75, duration: 0.8, ease }} className="flex flex-wrap gap-3">
+              <a href="/live" className="group inline-flex items-center gap-2 rounded-xl bg-seal px-6 py-3.5 font-semibold text-ink shadow-[0_10px_30px_-10px_rgba(228,87,46,0.7)] transition-[transform,background-color] duration-200 ease-out-expo hover:bg-seal-soft active:scale-[0.97]">
+                See it live <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden />
+              </a>
+              <a href={REPO_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-line px-6 py-3.5 font-medium text-paper transition-colors hover:border-paper/60">
+                <Logo name="github" label="" className="size-4" /> Read the code
+              </a>
+            </motion.div>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-mute">
+              <span>Built on</span>
+              <Logo name="concordium" label="Concordium" className="h-[13px] w-[104px] text-paper/80" />
+              <span>for the Trusted Agents Hackathon</span>
+            </p>
+          </div>
         </div>
 
         <motion.aside
@@ -175,7 +204,7 @@ function Hero({ status, network, networkError }: { status?: Status; network?: Ne
           animate={{ opacity: 1, x: 0 }}
           transition={{ delay: 0.6, duration: 1, ease }}
           aria-label="Live from Concordium testnet"
-          className="relative flex flex-col gap-5 rounded-3xl border border-line bg-ink-2 p-5 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.8)] sm:p-6"
+          className="relative ml-14 flex flex-col gap-5 rounded-3xl border border-line bg-ink-2 p-5 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.8)] sm:p-6 md:ml-28 lg:ml-0 lg:mt-24"
         >
           <div className="flex items-center justify-between gap-4">
             <p className="flex items-center gap-2 text-sm font-medium">
@@ -185,23 +214,23 @@ function Hero({ status, network, networkError }: { status?: Status; network?: Ne
               </span>
               Live from Concordium testnet
             </p>
-            <a href="https://ccdexplorer.io/testnet" target="_blank" rel="noreferrer" className="font-mono text-xs text-mute hover:text-paper">
-              ccdexplorer ↗
+            <a href="https://ccdexplorer.io/testnet" target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-mute hover:text-paper">
+              Explorer <ArrowUpRight className="size-3.5" aria-hidden />
             </a>
           </div>
-          <dl className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl bg-ink-3 p-4">
+          <dl className="grid grid-cols-2 divide-x divide-line border-y border-line">
+            <div className="py-3 pr-4">
               <dt className="text-xs text-mute">Latest block</dt>
               <dd className="tnum mt-1 font-mono text-xl text-paper">{networkError ? "unreachable" : network ? `#${num(network.blockHeight)}` : "…"}</dd>
             </div>
-            <div className="rounded-2xl bg-ink-3 p-4">
+            <div className="py-3 pl-4">
               <dt className="text-xs text-mute">Agents registered</dt>
               <dd className="tnum mt-1 font-mono text-xl text-paper">{network ? num(network.agentsRegistered) : "…"}</dd>
             </div>
           </dl>
           <div>
             <p className="mb-3 text-sm text-mute">{status?.gatekeeperBadge ? "Checking this gatekeeper's own badge, right now:" : "Run a real badge through the gate:"}</p>
-            <BadgeChecker gatekeeperBadge={status ? status.gatekeeperBadge : undefined} explorer={status?.explorer} autoRun compact />
+            <BadgeChecker gatekeeperBadge={status ? status.gatekeeperBadge : undefined} explorer={status?.explorer} autoRun compact embedded />
           </div>
         </motion.aside>
       </div>
@@ -262,12 +291,12 @@ function WhyNow() {
             {INCIDENTS.map((it, i) => (
               <Reveal key={it.when} delay={i * 0.08}>
                 <li className="grid gap-x-8 gap-y-2 border-t border-ink/15 py-7 sm:grid-cols-[7rem_1fr]">
-                  <span className="font-mono text-sm text-seal">{it.when}</span>
+                  <span className="font-mono text-sm text-mute-ink">{it.when}</span>
                   <div className="flex flex-col gap-2">
                     <p className="text-xl font-semibold leading-snug tracking-[-0.01em]">{it.what}</p>
                     <p className="max-w-[60ch] leading-relaxed text-mute-ink">{it.detail}</p>
                     <a href={it.src} target="_blank" rel="noreferrer" className="w-fit text-sm text-ink underline decoration-ink/30 hover:decoration-seal">
-                      {it.srcLabel} ↗
+                      {it.srcLabel} <ArrowUpRight className="inline size-3.5" aria-hidden />
                     </a>
                   </div>
                 </li>
@@ -276,10 +305,10 @@ function WhyNow() {
           </ol>
           <Reveal>
             <p className="max-w-[30ch] text-[clamp(1.5rem,2.6vw,2.2rem)] font-semibold leading-tight tracking-[-0.02em]">
-              Merged pull requests on GitHub went from <span className="text-seal">25 million a month</span> in January 2023 to <span className="text-seal">over 90 million</span>.
+              Merged pull requests on GitHub went from <span className="font-extrabold">25 million a month</span> in January 2023 to <span className="font-extrabold">over 90 million</span>.
             </p>
             <a href="https://github.blog/open-source/maintainers/how-pull-request-limits-are-cutting-down-the-noise/" target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm underline decoration-ink/30 hover:decoration-seal">
-              GitHub blog ↗
+              GitHub blog <ArrowUpRight className="inline size-3.5" aria-hidden />
             </a>
           </Reveal>
         </div>
@@ -331,8 +360,8 @@ function Components() {
             <Reveal key={c.name} delay={i * 0.05}>
               <li>
                 <a href={c.href} target="_blank" rel="noreferrer" className="group grid gap-x-6 gap-y-1 border-t border-line py-6 transition-colors hover:bg-ink-3/40 sm:grid-cols-[1fr_auto] sm:px-3">
-                  <span className="text-lg font-semibold tracking-[-0.01em] group-hover:text-seal-soft">{c.name}</span>
-                  <span className="font-mono text-xs text-mute sm:text-right">{c.ref} ↗</span>
+                  <span className="text-lg font-semibold tracking-[-0.01em] group-hover:text-white">{c.name}</span>
+                  <span className="inline-flex items-center gap-1 font-mono text-xs text-mute sm:justify-end">{c.ref} <ArrowUpRight className="size-3.5" aria-hidden /></span>
                   <span className="max-w-[56ch] leading-relaxed text-mute sm:col-span-2">{c.job}</span>
                 </a>
               </li>

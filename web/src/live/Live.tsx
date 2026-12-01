@@ -27,19 +27,22 @@ import { Logo, Mark, Wordmark } from "../shared/Mark";
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
-const EVENTS: Record<string, { icon: LucideIcon; label: string; tone: "seal" | "ok" | "mute" }> = {
+const EVENTS: Record<string, { icon: LucideIcon; label: string; tone: "seal" | "neg" | "mute" }> = {
   "pull.gated": { icon: DoorClosed, label: "Pull request gated", tone: "mute" },
-  "attest.rejected": { icon: ShieldX, label: "Attestation rejected, nothing charged", tone: "seal" },
-  "attest.accepted": { icon: BadgeCheck, label: "Accountable agent admitted, fee paid", tone: "ok" },
-  "fee.refunded": { icon: Undo2, label: "Merged: fee refunded", tone: "ok" },
-  "fee.forfeited": { icon: Coins, label: "Spam: fee kept by the maintainer", tone: "seal" },
+  "attest.rejected": { icon: ShieldX, label: "Attestation rejected, nothing charged", tone: "neg" },
+  "attest.accepted": { icon: BadgeCheck, label: "Accountable agent admitted, fee paid", tone: "seal" },
+  "fee.refunded": { icon: Undo2, label: "Merged: fee refunded", tone: "seal" },
+  "fee.forfeited": { icon: Coins, label: "Spam: fee kept by the maintainer", tone: "neg" },
   "fee.kept": { icon: Coins, label: "Closed: fee kept", tone: "mute" },
-  "agent.denounced": { icon: Ban, label: "Badge denounced across repos", tone: "seal" },
+  "agent.denounced": { icon: Ban, label: "Badge denounced across repos", tone: "neg" },
   "pull.expired": { icon: Clock, label: "Closed: nobody attested in time", tone: "mute" },
-  "pull.denounced_author": { icon: Ban, label: "Denounced author closed on sight", tone: "seal" },
-  "ledger.anchored": { icon: Anchor, label: "Log head anchored on-chain", tone: "ok" },
+  "pull.denounced_author": { icon: Ban, label: "Denounced author closed on sight", tone: "neg" },
+  "ledger.anchored": { icon: Anchor, label: "Log head anchored on-chain", tone: "seal" },
+  "fee.refund_failed": { icon: Clock, label: "Refund failed: retrying on the next sweep", tone: "neg" },
+  "attest.unadmitted": { icon: Undo2, label: "Paid but GitHub refused the bypass list: refunded", tone: "neg" },
 };
-const toneClass = { seal: "bg-seal/15 text-seal", ok: "bg-ok/15 text-ok", mute: "bg-ink-3 text-mute" };
+// Seal marks accepted and on-chain outcomes only; refusals read in paper, routine events in mute.
+const toneClass = { seal: "bg-seal/15 text-seal", neg: "bg-ink-3 text-paper", mute: "bg-ink-3 text-mute" };
 
 export function Live() {
   const status = useLive<Status>("/v1/status", 15_000);
@@ -73,16 +76,18 @@ export function Live() {
         <Strip status={s} statusError={status.error} network={network.data} networkError={network.error} ledger={ledger.data} />
         {s && !s.configured && <NotConnected status={s} />}
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
-          <Timeline ledger={ledger} status={s} />
+          <div className="flex min-w-0 flex-col gap-6">
+            <Timeline ledger={ledger} status={s} />
+            <Panel title="Run the gate" icon={DoorClosed}>
+              <BadgeChecker gatekeeperBadge={s?.gatekeeperBadge ?? null} explorer={s?.explorer} compact embedded />
+            </Panel>
+          </div>
           <aside className="flex flex-col gap-6">
             <Panel title="Gatekeeper identity" icon={BadgeCheck}>
               <Identity status={s} />
             </Panel>
             <Panel title="Evidence pack" icon={FileSearch}>
               <Evidence explorer={s?.explorer} />
-            </Panel>
-            <Panel title="Run the gate" icon={DoorClosed}>
-              <BadgeChecker gatekeeperBadge={s?.gatekeeperBadge ?? null} explorer={s?.explorer} compact />
             </Panel>
           </aside>
         </div>
@@ -105,7 +110,7 @@ function Panel({ title, icon: Icon, children, action }: { title: string; icon: L
     <section className="rounded-2xl border border-line bg-ink-2" aria-label={title}>
       <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
         <h2 className="flex items-center gap-2 font-semibold">
-          <Icon className="size-4 text-seal" aria-hidden /> {title}
+          <Icon className="size-4 text-mute" aria-hidden /> {title}
         </h2>
         {action}
       </div>
@@ -149,15 +154,15 @@ function Strip({ status, statusError, network, networkError, ledger }: { status?
       <Stat label="Agent Registry" value={network ? `${num(network.agentsRegistered)} agents` : "…"} sub={network ? `CIS-8004 <${network.contracts.cis8004},0>` : undefined} />
       <Stat
         label="Gatekeeper"
-        value={statusError ? "unreachable" : !status ? "…" : status.configured ? <span className="text-ok">connected</span> : <span className="text-seal">not connected</span>}
+        value={statusError ? "unreachable" : !status ? "…" : status.configured ? <span className="font-display text-seal">connected</span> : <span className="font-display text-paper">not connected</span>}
         sub={status?.attest ? short(status.attest.replace(/^https?:\/\//, ""), 22, 10) : statusError}
       />
       <Stat
         label="Audit log"
-        value={status?.ledger ? `${status.ledger.size} entries` : status && !status.configured ? "not started" : "…"}
+        value={status?.ledger ? `${status.ledger.size} entries` : status && !status.configured ? <span className="font-display">not started</span> : "…"}
         sub={
           status?.ledger ? (
-            <span className={status.ledger.intact ? "text-ok" : "text-seal"}>{status.ledger.intact ? `chain intact · ${short(ledger?.head ?? status.ledger.head, 8, 6)}` : "chain broken"}</span>
+            <span className={status.ledger.intact ? "text-seal" : "text-paper"}>{status.ledger.intact ? `chain intact · ${short(ledger?.head ?? status.ledger.head, 8, 6)}` : "chain broken"}</span>
           ) : status && !status.configured ? "waits for configuration" : undefined
         }
       />
@@ -167,8 +172,8 @@ function Strip({ status, statusError, network, networkError, ledger }: { status?
 
 function NotConnected({ status }: { status: Status }) {
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-seal/40 bg-seal/[0.06] p-5 sm:flex-row sm:items-start sm:gap-5">
-      <ShieldX className="size-6 shrink-0 text-seal" aria-hidden />
+    <div className="flex flex-col gap-3 rounded-2xl border border-line bg-ink-2 p-5 sm:flex-row sm:items-start sm:gap-5">
+      <ShieldX className="size-6 shrink-0 text-mute" aria-hidden />
       <div className="flex flex-col gap-2">
         <p className="font-semibold">The gatekeeper is deployed but not connected to its Concordium accounts and GitHub App yet.</p>
         <p className="text-sm leading-relaxed text-mute">
@@ -203,11 +208,11 @@ function Identity({ status }: { status?: Status }) {
             <dt className="text-mute">{k}</dt>
             <dd className="min-w-0 truncate font-mono text-xs">
               {v && href ? (
-                <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-paper hover:text-seal-soft">
+                <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-paper hover:text-white">
                   {short(v, 8, 6)} <ArrowUpRight className="size-3" aria-hidden />
                 </a>
               ) : (
-                <span className="text-mute">not set</span>
+                <span className="font-display text-mute">not set</span>
               )}
             </dd>
           </div>
@@ -226,7 +231,7 @@ function Identity({ status }: { status?: Status }) {
           className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-2.5 py-1.5 text-xs text-mute transition-colors hover:text-paper"
           aria-label="Copy the attest endpoint"
         >
-          {copied ? <Check className="size-3.5 text-ok" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+          {copied ? <Check className="size-3.5 text-seal" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
@@ -271,7 +276,7 @@ function Timeline({ ledger, status }: { ledger: ReturnType<typeof useLive<Ledger
       {!status?.configured ? (
         <EmptyLog text="The log fills as soon as the gatekeeper is connected and the first pull request reaches it." />
       ) : ledger.error ? (
-        <p className="text-sm text-seal-soft">Could not read the log: {ledger.error}</p>
+        <p className="text-sm text-paper">Could not read the log: {ledger.error}</p>
       ) : !ledger.data ? (
         <p className="flex items-center gap-2 text-sm text-mute">
           <Loader2 className="size-4 animate-spin" aria-hidden /> Reading the log…
@@ -332,17 +337,17 @@ function EntryRow({ e, explorer, open, onToggle }: { e: LedgerEntry; explorer: s
             <div className="flex flex-col gap-3 pb-4">
               <div className="flex flex-wrap gap-2 text-xs">
                 {repo && pull && (
-                  <a className="inline-flex items-center gap-1 rounded-lg bg-ink-3 px-2.5 py-1.5 hover:text-seal-soft" href={`https://github.com/${repo}/pull/${pull}`} target="_blank" rel="noreferrer">
+                  <a className="inline-flex items-center gap-1 rounded-lg bg-ink-3 px-2.5 py-1.5 hover:text-white" href={`https://github.com/${repo}/pull/${pull}`} target="_blank" rel="noreferrer">
                     Pull request <ArrowUpRight className="size-3" aria-hidden />
                   </a>
                 )}
                 {tx && (
-                  <a className="inline-flex items-center gap-1 rounded-lg bg-ink-3 px-2.5 py-1.5 hover:text-seal-soft" href={txUrl(explorer, tx)} target="_blank" rel="noreferrer">
+                  <a className="inline-flex items-center gap-1 rounded-lg bg-ink-3 px-2.5 py-1.5 hover:text-white" href={txUrl(explorer, tx)} target="_blank" rel="noreferrer">
                     Transaction on CCDExplorer <ArrowUpRight className="size-3" aria-hidden />
                   </a>
                 )}
                 {repo && pull && (
-                  <a className="inline-flex items-center gap-1 rounded-lg bg-ink-3 px-2.5 py-1.5 hover:text-seal-soft" href={`/v1/evidence/${repo}/${pull}`} target="_blank" rel="noreferrer">
+                  <a className="inline-flex items-center gap-1 rounded-lg bg-ink-3 px-2.5 py-1.5 hover:text-white" href={`/v1/evidence/${repo}/${pull}`} target="_blank" rel="noreferrer">
                     Evidence pack <ArrowUpRight className="size-3" aria-hidden />
                   </a>
                 )}
@@ -391,15 +396,15 @@ function Evidence({ explorer }: { explorer?: string }) {
       >
         <div className="flex gap-2">
           <label className="sr-only" htmlFor="ev-repo">Repository</label>
-          <input id="ev-repo" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="owner/repo" spellCheck={false} className="min-w-0 flex-1 rounded-xl border border-line bg-ink px-3 py-2.5 font-mono text-xs focus:border-seal focus:outline-none" />
+          <input id="ev-repo" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="owner/repo" spellCheck={false} className="placeholder:text-mute min-w-0 flex-1 rounded-xl border border-line bg-ink px-3 py-2.5 font-mono text-xs focus:border-seal focus:outline-none" />
           <label className="sr-only" htmlFor="ev-pull">Pull request number</label>
-          <input id="ev-pull" value={pull} onChange={(e) => setPull(e.target.value)} placeholder="PR #" inputMode="numeric" className="w-20 rounded-xl border border-line bg-ink px-3 py-2.5 font-mono text-xs focus:border-seal focus:outline-none" />
+          <input id="ev-pull" value={pull} onChange={(e) => setPull(e.target.value)} placeholder="PR #" inputMode="numeric" className="placeholder:text-mute w-20 rounded-xl border border-line bg-ink px-3 py-2.5 font-mono text-xs focus:border-seal focus:outline-none" />
         </div>
         <button type="submit" disabled={!valid || state.kind === "loading"} className="inline-flex items-center justify-center gap-2 rounded-xl border border-line px-4 py-2.5 font-medium transition-colors hover:border-seal disabled:opacity-40">
           {state.kind === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <FileSearch className="size-4" aria-hidden />} Open evidence
         </button>
       </form>
-      {state.kind === "error" && <p className="text-seal-soft">{state.msg}</p>}
+      {state.kind === "error" && <p className="text-paper">{state.msg}</p>}
       {state.kind === "done" &&
         (state.pack.entries.length === 0 ? (
           <p className="text-mute">This gatekeeper has no record of that pull request.</p>
@@ -417,7 +422,7 @@ function Evidence({ explorer }: { explorer?: string }) {
               {state.pack.entries.length} log entries · chain {state.pack.chain.intact ? "intact" : "broken"} · {state.pack.chain.anchors.length} on-chain anchor{state.pack.chain.anchors.length === 1 ? "" : "s"}
             </p>
             <p className="text-xs leading-relaxed text-mute">{state.pack.disclosure}</p>
-            <a href={`/v1/evidence/${repo.trim()}/${pull.trim()}`} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 text-xs text-paper hover:text-seal-soft">
+            <a href={`/v1/evidence/${repo.trim()}/${pull.trim()}`} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 text-xs text-paper hover:text-white">
               Full JSON pack <ArrowUpRight className="size-3" aria-hidden />
             </a>
           </motion.div>
@@ -433,7 +438,7 @@ function Row({ k, v, href }: { k: string; v: string; href?: string }) {
       <dt className="text-mute">{k}</dt>
       <dd className="truncate font-mono">
         {href ? (
-          <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-seal-soft">
+          <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-white">
             {v} <ArrowUpRight className="size-3" aria-hidden />
           </a>
         ) : (

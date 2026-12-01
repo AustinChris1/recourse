@@ -22,9 +22,11 @@ interface Props {
   explorer?: string;
   autoRun?: boolean;
   compact?: boolean;
+  /** Inside another panel: no second card around the result list. */
+  embedded?: boolean;
 }
 
-export function BadgeChecker({ gatekeeperBadge, explorer = "https://ccdexplorer.io/testnet", autoRun = false, compact = false }: Props) {
+export function BadgeChecker({ gatekeeperBadge, explorer = "https://ccdexplorer.io/testnet", autoRun = false, compact = false, embedded = false }: Props) {
   const inputId = useId();
   const [value, setValue] = useState(gatekeeperBadge ?? FAILING_BADGE);
   const [state, setState] = useState<State>({ kind: "idle" });
@@ -73,7 +75,7 @@ export function BadgeChecker({ gatekeeperBadge, explorer = "https://ccdexplorer.
           spellCheck={false}
           autoComplete="off"
           placeholder="Badge, e.g. Mf22soLh1NuZYFgBK8iSs"
-          className="min-w-0 flex-1 rounded-xl border border-line bg-ink px-4 py-3 font-mono text-sm text-paper placeholder:text-mute/60 focus:border-seal focus:outline-none"
+          className="min-w-0 flex-1 rounded-xl border border-line bg-ink px-4 py-3 font-mono text-sm text-paper placeholder:text-mute focus:border-seal focus:outline-none"
         />
         <button
           type="submit"
@@ -96,8 +98,8 @@ export function BadgeChecker({ gatekeeperBadge, explorer = "https://ccdexplorer.
         </button>
       </div>
 
-      <div aria-live="polite" className="rounded-2xl border border-line bg-ink-2">
-        <ul className={`divide-y divide-line/70 ${compact ? "text-sm" : ""}`}>
+      <div aria-live="polite" className={embedded ? "border-t border-line" : "rounded-2xl border border-line bg-ink-2"}>
+        <ul className={`divide-y divide-line/70 ${compact ? "text-sm" : ""} ${embedded ? "[&>li]:px-0" : ""}`}>
           {keys.map((k, i) => {
             const pass = result?.checks[k];
             return (
@@ -110,7 +112,7 @@ export function BadgeChecker({ gatekeeperBadge, explorer = "https://ccdexplorer.
                       </motion.span>
                     ) : result ? (
                       <motion.span key={`r${state.kind === "done" ? state.id : ""}`} initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: i * 0.09, type: "spring", stiffness: 500, damping: 22 }}>
-                        {pass ? <Check className="size-4 text-ok" aria-label="pass" /> : <X className="size-4 text-seal" aria-label="fail" />}
+                        {pass ? <Check className="size-4 text-seal" aria-label="pass" /> : <X className="size-4 text-mute" aria-label="fail" />}
                       </motion.span>
                     ) : (
                       <CircleDashed key="i" className="size-4 text-line" aria-hidden />
@@ -122,14 +124,14 @@ export function BadgeChecker({ gatekeeperBadge, explorer = "https://ccdexplorer.
             );
           })}
         </ul>
-        <div className="border-t border-line px-4 py-3 text-sm">
+        <div className={`border-t border-line py-3 text-sm ${embedded ? "" : "px-4"}`}>
           {state.kind === "idle" && <p className="text-mute">Checks run live against Concordium's hosted Agent Registry on testnet.</p>}
           {state.kind === "loading" && <p className="text-mute">Reading the registry contract and fetching the Agent Card…</p>}
-          {state.kind === "error" && <p className="text-seal-soft">{state.message}. Check the address and try again.</p>}
+          {state.kind === "error" && <p className="text-paper">{state.message}. Check the address and try again.</p>}
           {result && (
             <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: keys.length * 0.09 }} className="flex flex-col gap-2">
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className={`font-semibold ${result.badge_valid ? "text-ok" : "text-seal"}`}>{result.badge_valid ? "Verified by Concordium: the gate opens" : "Badge not valid: the gate stays shut"}</span>
+                <span className={`font-semibold ${result.badge_valid ? "text-seal" : "text-paper"}`}>{result.badge_valid ? "Verified by Concordium: the gate opens" : "Badge not valid: the gate stays shut"}</span>
                 {result.on_chain?.owner_account && (
                   <a className="inline-flex items-center gap-1 font-mono text-xs text-mute hover:text-paper" href={`${explorer}/account/${result.on_chain.owner_account}`} target="_blank" rel="noreferrer">
                     owner {short(result.on_chain.owner_account, 8, 6)} <ArrowUpRight className="size-3" aria-hidden />
@@ -141,7 +143,7 @@ export function BadgeChecker({ gatekeeperBadge, explorer = "https://ccdexplorer.
               </p>
               {result.issues?.slice(0, compact ? 1 : 3).map((iss) => (
                 <p key={iss.field + iss.message} className="text-xs text-mute">
-                  <span className="font-mono text-seal-soft">{iss.field}</span> {iss.message}
+                  <span className="font-mono text-paper/80">{iss.field}</span> {iss.message}
                 </p>
               ))}
             </motion.div>

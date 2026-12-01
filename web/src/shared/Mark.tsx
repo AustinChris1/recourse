@@ -8,6 +8,11 @@ export const MARK = {
   dot: { cx: 19, cy: 56, r: 4.5 },
 };
 
+// Hero mark sizes; the page's seal line starts at the dot, so its x and y are derived from the same geometry.
+export const MARK_SIZE = { desktop: 260, mobile: 150 };
+export const dotX = (size: number) => (MARK.dot.cx / 64) * size;
+export const dotY = (size: number) => (MARK.dot.cy / 64) * size;
+
 interface Props {
   size?: number;
   draw?: boolean;
