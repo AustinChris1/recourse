@@ -88,7 +88,7 @@ describe("ledger", () => {
 describe("policy and Vouch compatibility", () => {
   it("defaults everything", () => {
     const p = parsePolicy(null);
-    expect(p.mode).toBe("gate");
+    expect(p.mode).toBe("bypass-only");
     expect(p.triage_fee).toEqual({ amount: "1000000", asset: "CCD", display: "1 CCD" });
     expect(p.refund_on).toEqual(["merged"]);
   });

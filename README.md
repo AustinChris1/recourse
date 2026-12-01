@@ -80,10 +80,10 @@ cp .env.example .env                    # accounts, GitHub App, badges
 pnpm doctor                             # checks registry, accounts, badges, CIS-8 bindings, App permissions
 pnpm gatekeeper                         # local gatekeeper (polls GitHub, no public URL needed)
 pnpm contributor:attest owner/repo 12   # or add the MCP server below to your agent
-pnpm test                               # 28 tests; LIVE=1 pnpm test also hits the testnet registry
+pnpm test                               # 32 tests; LIVE=1 pnpm test also hits the testnet registry
 ```
 
-**Deploy on Vercel:** import the repo. Vercel detects Hono from `src/index.ts`, so no configuration is needed. Connect Upstash Redis from the Marketplace (it stores the audit log), set the env vars, and point the GitHub App webhook at `/github/webhook`. A daily cron (`vercel.json`) sweeps for anything a webhook missed.
+**Deploy on Vercel:** import the repo; `vercel.json` already sets it up. Vite builds the site to `public/`, the API runs as one Node function (`api/[...route].ts`), and rewrites keep `/v1/*` and `/github/*` working. Connect Upstash Redis from the Marketplace (it stores the audit log), set the env vars, and point the GitHub App webhook at `/github/webhook`. A daily cron sweeps for anything a webhook missed. Live: https://recourse.vercel.app
 
 To run as an MCP server inside Claude Code, Cursor or any MCP client:
 
@@ -93,14 +93,14 @@ To run as an MCP server inside Claude Code, Cursor or any MCP client:
 
 Tools: `recourse_attest`, `recourse_check_badge`, `recourse_evidence`.
 
-Maintainers configure it with [`.github/recourse.yml`](examples/recourse.yml): fee, grace period, labels, refund rule, `gate` or `bypass-only` mode. With no file, the defaults apply.
+Maintainers configure it with [`.github/recourse.yml`](examples/recourse.yml): fee, grace period, labels, refund rule, and mode. The default `bypass-only` never closes anything, so new human contributors are untouched; `gate` also closes unattested PRs from unknown authors. With no file, the defaults apply.
 
 ## Limits we state up front
 
 - **One person, many accounts.** Concordium exposes no public "same person" proof. A denounced owner can verify a new identity and open a new account. The fee makes casual spam expensive, and the lawful disclosure route covers serious abuse. A permanent ban is not something Recourse can promise.
 - **Recourse can't name anyone.** The [evidence pack](src/gatekeeper/engine.ts) ends at the account, the badge, the bound key, the signed message and the payment. Naming the person takes court orders through Concordium's identity disclosure process, and Recourse does not run it.
 - **The fee is a direct payment, not escrow.** Protocol-Level Locks aren't live during the hackathon, so Recourse doesn't hold anyone's money in a contract. The fee goes straight to the maintainer's agent, and a merge triggers a second, sponsored payment back.
-- **GitHub caps the bypass list at 100 users.** Recourse removes logins on spam. When the list is full, the PR stays open and the comment says so.
+- **GitHub caps the bypass list at 100 users.** Recourse checks for room before asking for any payment and refuses with nothing charged when it is full or unreadable. If GitHub still refuses after payment, the fee is refunded at once. Spammers are removed from the list.
 - **The off-GitHub attack** (the matplotlib case) isn't stopped by a fee. What Recourse provides is the evidence pack that makes the lawful process possible.
 - **Testnet.** The badges prove registry records on testnet. Mainnet identity verification goes through a production identity provider (see [SUBMISSION.md](SUBMISSION.md#path-to-production)).
 

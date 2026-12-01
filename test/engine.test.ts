@@ -31,6 +31,7 @@ async function setup() {
     closePull: vi.fn(async () => void calls.push("close")),
     bypassAdd: vi.fn(async (_r: string, login: string) => (calls.push(`bypass+:${login}`), { ok: true, status: 204 })),
     bypassRemove: vi.fn(async (_r: string, login: string) => (calls.push(`bypass-:${login}`), { ok: true, status: 204 })),
+    bypassList: vi.fn(async (): Promise<string[]> => []),
     appendLine: vi.fn(async (_r: string, path: string, line: string) => void files.set(path, `${files.get(path) ?? ""}${line}\n`)),
     readFile: vi.fn(async (_r: string, path: string) => (files.has(path) ? { text: files.get(path)!, sha: "x" } : null)),
   };
@@ -134,11 +135,52 @@ describe("Gatekeeper", () => {
     expect(t.payments.paymentRequired).not.toHaveBeenCalled();
   });
 
-  it("a denounced author is closed on sight in a repo sharing the trust list", async () => {
+  it("a denounced author is closed on sight in a gate-mode repo sharing the trust list", async () => {
     const t = await setup();
+    t.gh.policy.mockResolvedValue(parsePolicy("mode: gate"));
     t.files.set("VOUCHED.td", "-github:helper-bot recourse: spam in other/repo#1\n");
     expect(await t.engine.onOpened(REPO, 7)).toBe("closed-denounced");
     expect(t.calls).toContain("close");
+  });
+
+  it("the default bypass-only mode never closes a pull request", async () => {
+    const t = await setup();
+    t.files.set("VOUCHED.td", "-github:helper-bot recourse: spam\n");
+    await t.engine.onOpened(REPO, 7);
+    expect(t.calls).not.toContain("close");
+  });
+
+  it("refuses before payment when the bypass list is full or unreadable", async () => {
+    const t = await setup();
+    t.gh.bypassList.mockResolvedValue(Array.from({ length: 100 }, (_, i) => `user${i}`));
+    const full = await t.engine.attest(await request(), undefined);
+    expect(full.status).toBe(409);
+    t.gh.bypassList.mockRejectedValue(Object.assign(new Error("Forbidden"), { status: 403 }));
+    const denied = await t.engine.attest(await request(), "PAYMENT");
+    expect(denied.status).toBe(503);
+    expect(t.payments.paymentRequired).not.toHaveBeenCalled();
+    expect(t.payments.settle).not.toHaveBeenCalled();
+  });
+
+  it("refunds at once when GitHub refuses the bypass list after payment", async () => {
+    const t = await setup();
+    t.gh.bypassAdd.mockResolvedValue({ ok: false, status: 422 });
+    const res = await t.engine.attest(await request(), "PAYMENT");
+    expect(res.status).toBe(502);
+    expect(t.transfer).toHaveBeenCalledWith(expect.anything(), PAYER, "1000000", "CCD", expect.anything());
+    expect(t.engine.state(REPO, 7).accepted).toBeUndefined();
+    expect(t.ledger.all().map((e) => e.type)).toEqual(expect.arrayContaining(["attest.unadmitted", "fee.refunded"]));
+  });
+
+  it("a failed merge refund is retried on the next close event", async () => {
+    const t = await setup();
+    await t.engine.attest(await request(), "PAYMENT");
+    t.gh.getPull.mockResolvedValue({ ...t.pr, state: "closed", merged: true });
+    t.transfer.mockRejectedValueOnce(new Error("node unavailable"));
+    expect(await t.engine.onClosed(REPO, 7)).toBe("refund-failed");
+    expect(t.ledger.all().at(-1)?.type).toBe("fee.refund_failed");
+    expect(await t.engine.onClosed(REPO, 7)).toBe("refunded");
+    expect(await t.engine.onClosed(REPO, 7)).toBe("noop");
   });
 
   it("anchors the ledger head in CIS-8004 metadata", async () => {

@@ -1,5 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "pnpm install",
   "buildCommand": "pnpm build:web",
-  "crons": [{ "path": "/v1/cron/sweep", "schedule": "0 9 * * *" }]
+  "outputDirectory": "public",
+  "functions": { "api/[...route].ts": { "maxDuration": 300 } },
+  "rewrites": [
+    { "source": "/v1/:path*", "destination": "/api/v1/:path*" },
+    { "source": "/github/:path*", "destination": "/api/github/:path*" },
+    { "source": "/healthz", "destination": "/api/healthz" }
+  ],
+  "crons": [{ "path": "/api/v1/cron/sweep", "schedule": "0 9 * * *" }]
 }

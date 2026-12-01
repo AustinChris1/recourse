@@ -92,7 +92,7 @@ Create these under your own GitHub account, each with a README so it has a `main
 | `<you>/recourse-demo-a` | The protected repo used in the demo |
 | `<you>/recourse-demo-b` | A second protected repo, to show a denounced badge being refused elsewhere |
 
-Optionally copy [`examples/recourse.yml`](../examples/recourse.yml) to `.github/recourse.yml` in each demo repo. For the demo, set `grace_minutes: 10` so expiry is quick. Without the file, the defaults apply (1 CCD fee, 60 minutes).
+Optionally copy [`examples/recourse.yml`](../examples/recourse.yml) to `.github/recourse.yml` in each demo repo. For the demo, set `mode: gate` and `grace_minutes: 10` so unattested PRs close quickly (the default `bypass-only` never closes anything). Without the file, the defaults apply (1 CCD fee, 60 minutes).
 
 ### 2.2 The GitHub App
 
@@ -264,7 +264,7 @@ To use the MCP server from Claude Code, Cursor or another agent instead of the C
 What changes on Vercel: there's no poll loop, so GitHub sends webhooks. The audit log lives in Upstash Redis instead of a local file, and a daily cron sweep catches anything a webhook missed. Overdue PRs are also expired whenever a webhook for that repo arrives.
 
 1. Push the project to GitHub (public, since the submission needs a public repo).
-2. In Vercel: **Add New → Project → Import** your repo. Vercel detects **Hono** from `src/index.ts`. You don't need a build command or output directory. Deploy once; it will error until step 4 is done, which is fine.
+2. In Vercel: **Add New → Project → Import** your repo. `vercel.json` sets everything: Vite builds the site into `public/` and the API runs as the function `api/[...route].ts`. Deploy once; the site works immediately and the gatekeeper reports itself as not connected until step 4.
 3. In the project: **Storage → Create Database → Upstash (Redis)**, free plan, and connect it to the project. This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
 4. In **Settings → Environment Variables**, add everything from your `.env` except the local-only lines, with these differences:
 

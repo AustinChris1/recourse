@@ -21,6 +21,7 @@ type GitHubLike = Pick<
   | "closePull"
   | "bypassAdd"
   | "bypassRemove"
+  | "bypassList"
   | "appendLine"
   | "readFile"
 >;
@@ -77,6 +78,7 @@ export interface AcceptedData extends Record<string, unknown> {
   bypass: { ok: boolean; status: number };
 }
 
+const BYPASS_CAP = 100;
 const DEFAULT_EXEMPT = ["dependabot[bot]", "renovate[bot]", "github-actions[bot]"];
 
 export class Gatekeeper {
@@ -87,7 +89,8 @@ export class Gatekeeper {
     for (const e of this.d.ledger.forPull(repo, pull)) {
       if (e.type === "pull.gated") s.gated = e;
       if (e.type === "attest.accepted") s.accepted = e as LedgerEntry<AcceptedData>;
-      if (e.type === "fee.refunded") s.refunded = e;
+      // A refund only counts once it succeeded on-chain; failures stay retryable.
+      if (e.type === "fee.refunded" && (e.data as { success?: boolean }).success !== false) s.refunded = e;
       if (e.type === "fee.forfeited") s.forfeited = e;
       if (e.type === "pull.expired") s.expired = e;
     }
@@ -168,6 +171,10 @@ export class Gatekeeper {
       return { status: 403, body: { status: "rejected", checks: verdict.checks } };
     }
 
+    // Never take a fee we cannot honour: the bypass list must be reachable and have room first.
+    const room = await this.bypassRoom(repo, a.author);
+    if (!room.ok) return { status: room.status, body: { status: room.code, reason: room.reason, checks: verdict.checks } };
+
     const fee = this.fee(policy);
     const resourceUrl = `${this.d.publicUrl}/v1/attest`;
     const description = `Recourse triage fee for ${repo}#${a.pull}`;
@@ -183,6 +190,26 @@ export class Gatekeeper {
     }
 
     const bypass = await this.d.gh.bypassAdd(repo, a.author);
+    if (!bypass.ok) {
+      // Paid but not admitted (the list changed between the check and now): pay it straight back.
+      const payer = paid.settlement.payer ?? "";
+      const refund = await this.safeTransfer(payer, fee.amount, fee.asset);
+      await this.d.ledger.append("attest.unadmitted", {
+        repo,
+        pull: a.pull,
+        login: a.author,
+        badge: a.badge,
+        paymentTx: paid.settlement.transaction,
+        bypassStatus: bypass.status,
+        bypassMessage: bypass.message,
+      });
+      await this.d.ledger.append("fee.refunded", { repo, pull: a.pull, to: payer, amount: fee.amount, asset: fee.asset, tx: refund.hash, success: refund.success, reason: "bypass-list-failed", error: refund.error });
+      return {
+        status: 502,
+        headers: { "PAYMENT-RESPONSE": paid.header },
+        body: { status: "not-admitted-refunded", reason: `GitHub refused the bypass list update (HTTP ${bypass.status})`, paymentTx: paid.settlement.transaction, refundTx: refund.hash, refunded: refund.success },
+      };
+    }
     const data: AcceptedData = {
       repo,
       pull: a.pull,
@@ -240,10 +267,35 @@ export class Gatekeeper {
       return "kept";
     }
     const a = s.accepted.data;
-    const tx = await this.d.transfer(this.d.maintainer, a.payer, a.amount, a.asset, this.d.sponsor);
-    await this.d.ledger.append("fee.refunded", { repo, pull, to: a.payer, amount: a.amount, asset: a.asset, tx: tx.hash, success: tx.success });
+    const tx = await this.safeTransfer(a.payer, a.amount, a.asset);
+    if (!tx.success) {
+      await this.d.ledger.append("fee.refund_failed", { repo, pull, to: a.payer, amount: a.amount, asset: a.asset, tx: tx.hash, error: tx.error });
+      return "refund-failed";
+    }
+    await this.d.ledger.append("fee.refunded", { repo, pull, to: a.payer, amount: a.amount, asset: a.asset, tx: tx.hash, success: true });
     await this.d.gh.upsertStatus(repo, pull, render.refundedComment(policy.triage_fee.display, tx.url));
-    return tx.success ? "refunded" : "refund-failed";
+    return "refunded";
+  }
+
+  private async safeTransfer(to: string, amount: string, asset: string): Promise<{ hash: string; url: string; success: boolean; error?: string }> {
+    try {
+      return await this.d.transfer(this.d.maintainer, to, amount, asset, this.d.sponsor);
+    } catch (err) {
+      return { hash: "", url: "", success: false, error: (err as Error).message };
+    }
+  }
+
+  private async bypassRoom(repo: string, login: string): Promise<{ ok: true } | { ok: false; status: number; code: string; reason: string }> {
+    let list: string[];
+    try {
+      list = await this.d.gh.bypassList(repo);
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      return { ok: false, status: 503, code: "gate-unavailable", reason: `cannot read this repo's bypass list (HTTP ${status ?? "?"}); nothing was charged` };
+    }
+    if (list.some((u) => u.toLowerCase() === login.toLowerCase())) return { ok: true };
+    if (list.length >= BYPASS_CAP) return { ok: false, status: 409, code: "bypass-list-full", reason: `this repo's bypass list is full (${BYPASS_CAP} users); nothing was charged` };
+    return { ok: true };
   }
 
   async onLabeled(repo: string, pull: number, label: string): Promise<string> {

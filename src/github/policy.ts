@@ -3,7 +3,7 @@ import { z } from "zod";
 
 // .github/recourse.yml; every field defaults, so no file is needed.
 export const PolicySchema = z.object({
-  mode: z.enum(["gate", "bypass-only"]).default("gate"),
+  mode: z.enum(["gate", "bypass-only"]).default("bypass-only"),
   triage_fee: z
     .object({
       amount: z.string().regex(/^\d+$/).default("1000000"),
