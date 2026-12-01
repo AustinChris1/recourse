@@ -264,7 +264,7 @@ To use the MCP server from Claude Code, Cursor or another agent instead of the C
 What changes on Vercel: there's no poll loop, so GitHub sends webhooks. The audit log lives in Upstash Redis instead of a local file, and a daily cron sweep catches anything a webhook missed. Overdue PRs are also expired whenever a webhook for that repo arrives.
 
 1. Push the project to GitHub (public, since the submission needs a public repo).
-2. In Vercel: **Add New → Project → Import** your repo. `vercel.json` sets everything: Vite builds the site into `public/` and the API runs as the function `api/[...route].ts`. Deploy once; the site works immediately and the gatekeeper reports itself as not connected until step 4.
+2. In Vercel: **Add New → Project → Import** your repo. `vercel.json` sets everything: Vite builds the site into `public/` and the API runs as the function `api/index.ts`. Deploy once; the site works immediately and the gatekeeper reports itself as not connected until step 4.
 3. In the project: **Storage → Create Database → Upstash (Redis)**, free plan, and connect it to the project. This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
 4. In **Settings → Environment Variables**, add everything from your `.env` except the local-only lines, with these differences:
 

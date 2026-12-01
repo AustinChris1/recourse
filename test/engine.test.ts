@@ -169,7 +169,7 @@ describe("Gatekeeper", () => {
     expect(res.status).toBe(502);
     expect(t.transfer).toHaveBeenCalledWith(expect.anything(), PAYER, "1000000", "CCD", expect.anything());
     expect(t.engine.state(REPO, 7).accepted).toBeUndefined();
-    expect(t.ledger.all().map((e) => e.type)).toEqual(expect.arrayContaining(["attest.unadmitted", "fee.refunded"]));
+    expect(t.ledger.all().map((e) => e.type)).toEqual(expect.arrayContaining(["attest.unadmitted", "fee.returned"]));
   });
 
   it("a failed merge refund is retried on the next close event", async () => {
@@ -178,9 +178,56 @@ describe("Gatekeeper", () => {
     t.gh.getPull.mockResolvedValue({ ...t.pr, state: "closed", merged: true });
     t.transfer.mockRejectedValueOnce(new Error("node unavailable"));
     expect(await t.engine.onClosed(REPO, 7)).toBe("refund-failed");
-    expect(t.ledger.all().at(-1)?.type).toBe("fee.refund_failed");
+    expect(t.ledger.all().map((e) => e.type)).toContain("fee.refund_failed");
     expect(await t.engine.onClosed(REPO, 7)).toBe("refunded");
     expect(await t.engine.onClosed(REPO, 7)).toBe("noop");
+  });
+
+  it("binds payment to the badge owner", async () => {
+    const t = await setup();
+    await t.engine.attest(await request(), "PAYMENT");
+    expect(t.payments.settle).toHaveBeenCalledWith(expect.anything(), "PAYMENT", [OWNER]);
+  });
+
+  it("lets only one of two overlapping payments settle", async () => {
+    const t = await setup();
+    let release!: () => void;
+    t.payments.settle.mockImplementationOnce(async () => {
+      await new Promise<void>((r) => (release = r));
+      return { ok: true as const, header: "RESPONSE", payload: {} as never, settlement: { success: true, transaction: "f".repeat(64), network: "ccd:x" as const, payer: PAYER } };
+    });
+    const first = t.engine.attest(await request(), "PAYMENT");
+    await new Promise((r) => setTimeout(r, 30));
+    const second = await t.engine.attest(await request(), "PAYMENT");
+    expect(second.status).toBe(409);
+    release();
+    expect((await first).status).toBe(200);
+    expect(t.payments.settle).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a spam label event when the PR does not carry the label", async () => {
+    const t = await setup();
+    await t.engine.attest(await request(), "PAYMENT");
+    expect(await t.engine.onLabeled(REPO, 7, "recourse:spam")).toBe("noop");
+    expect(t.calls).not.toContain("close");
+  });
+
+  it("retries a failed fee return and a failed bypass removal on the next sweep", async () => {
+    const t = await setup();
+    t.gh.bypassAdd.mockResolvedValue({ ok: false, status: 422 });
+    t.transfer.mockRejectedValueOnce(new Error("node down"));
+    await t.engine.attest(await request(), "PAYMENT");
+    expect(t.ledger.all().map((e) => e.type)).toContain("fee.return_failed");
+    expect(await t.engine.retryPending(REPO)).toEqual(["return 7: ok"]);
+    expect(await t.engine.retryPending(REPO)).toEqual([]);
+
+    const u = await setup();
+    await u.engine.attest(await request(), "PAYMENT");
+    u.gh.getPull.mockResolvedValue({ ...u.pr, labels: ["recourse:spam"] });
+    u.gh.bypassRemove.mockResolvedValueOnce({ ok: false, status: 502 });
+    await u.engine.onLabeled(REPO, 7, "recourse:spam");
+    expect(await u.engine.retryPending(REPO)).toEqual(["remove helper-bot: ok"]);
+    expect(await u.engine.retryPending(REPO)).toEqual([]);
   });
 
   it("anchors the ledger head in CIS-8004 metadata", async () => {

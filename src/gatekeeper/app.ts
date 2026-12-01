@@ -89,6 +89,7 @@ export async function sweepRepo(c: Ctx, repo: string): Promise<void> {
     if (pr.labels.some((l) => l.name === policy.labels.spam)) log("sweep labeled", repo, pr.number, await c.engine.onLabeled(repo, pr.number, policy.labels.spam));
     if (await c.engine.expireIfDue(repo, pr.number)) log("sweep expired", repo, pr.number);
   }
+  for (const r of await c.engine.retryPending(repo)) log("sweep retry", repo, r);
   const closed = await kit.rest.pulls.list({ owner, repo: name, state: "closed", sort: "updated", direction: "desc", per_page: 15 });
   for (const pr of closed.data) {
     const r = await c.engine.onClosed(repo, pr.number);
@@ -237,6 +238,7 @@ app.get("/v1/cron/sweep", async (c) => {
 
 // GitHub drops deliveries after 10 s and refunds wait for finality, so ack first and finish in waitUntil.
 app.post("/github/webhook", async (c) => {
+  if (!process.env.GITHUB_WEBHOOK_SECRET) return c.json({ error: "webhooks disabled: GITHUB_WEBHOOK_SECRET is not set" }, 503);
   const raw = await c.req.text();
   let gh: GitHub;
   try {

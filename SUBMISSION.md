@@ -31,7 +31,7 @@ Every decision goes into a hash-chained audit log. The log's head is pinned in t
 ## Links
 
 - Code: https://github.com/AustinChris1/recourse
-- Live site: https://recourse.vercel.app (status: https://recourse.vercel.app/live)
+- Live site: https://recourse-kohl.vercel.app (status: https://recourse-kohl.vercel.app/live)
 - Demo video (≤3 min): `<URL>`
 - CCDExplorer (fill these in from a real run):
   - Gatekeeper agent registration: `<tx>`

@@ -39,7 +39,10 @@ const EVENTS: Record<string, { icon: LucideIcon; label: string; tone: "seal" | "
   "pull.denounced_author": { icon: Ban, label: "Denounced author closed on sight", tone: "neg" },
   "ledger.anchored": { icon: Anchor, label: "Log head anchored on-chain", tone: "seal" },
   "fee.refund_failed": { icon: Clock, label: "Refund failed: retrying on the next sweep", tone: "neg" },
-  "attest.unadmitted": { icon: Undo2, label: "Paid but GitHub refused the bypass list: refunded", tone: "neg" },
+  "attest.unadmitted": { icon: Undo2, label: "Paid but GitHub refused the bypass list", tone: "neg" },
+  "fee.returned": { icon: Undo2, label: "Fee returned to the agent", tone: "seal" },
+  "fee.return_failed": { icon: Clock, label: "Fee return failed: retrying on the next sweep", tone: "neg" },
+  "bypass.removed": { icon: Ban, label: "Removed from the bypass list", tone: "neg" },
 };
 // Seal marks accepted and on-chain outcomes only; refusals read in paper, routine events in mute.
 const toneClass = { seal: "bg-seal/15 text-seal", neg: "bg-ink-3 text-paper", mute: "bg-ink-3 text-mute" };
@@ -242,7 +245,8 @@ function Identity({ status }: { status?: Status }) {
 function Timeline({ ledger, status }: { ledger: ReturnType<typeof useLive<Ledger>>; status?: Status }) {
   const [filter, setFilter] = useState<string>("all");
   const [open, setOpen] = useState<number | null>(null);
-  const entries = useMemo(() => [...(ledger.data?.entries ?? [])].reverse(), [ledger.data]);
+  // Claim bookkeeping (*.start / *.end) stays in the chain but out of the feed.
+  const entries = useMemo(() => [...(ledger.data?.entries ?? [])].filter((e) => !/\.(start|end)$/.test(e.type)).reverse(), [ledger.data]);
   const types = useMemo(() => [...new Set(entries.map((e) => e.type))], [entries]);
   const shown = filter === "all" ? entries : entries.filter((e) => e.type === filter);
   const explorer = status?.explorer ?? "https://ccdexplorer.io/testnet";

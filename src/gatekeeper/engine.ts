@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { canonicalMessage, type Attestation } from "../attest/message.js";
 import { verifyAttestation, type Check } from "../attest/verify.js";
 import { config, explorerAccount, explorerTx } from "../config.js";
@@ -79,6 +80,7 @@ export interface AcceptedData extends Record<string, unknown> {
 }
 
 const BYPASS_CAP = 100;
+const CLAIM_TTL_MS = 10 * 60_000;
 const DEFAULT_EXEMPT = ["dependabot[bot]", "renovate[bot]", "github-actions[bot]"];
 
 export class Gatekeeper {
@@ -176,82 +178,73 @@ export class Gatekeeper {
     if (!room.ok) return { status: room.status, body: { status: room.code, reason: room.reason, checks: verdict.checks } };
 
     const fee = this.fee(policy);
-    const resourceUrl = `${this.d.publicUrl}/v1/attest`;
+    const resourceUrl = `${this.d.publicUrl}/v1/attest?pr=${encodeURIComponent(`${repo}#${a.pull}`)}`;
     const description = `Recourse triage fee for ${repo}#${a.pull}`;
     if (!paymentHeader) {
       const pr = await this.d.payments.paymentRequired(fee, resourceUrl, description);
       return { status: 402, headers: { "PAYMENT-REQUIRED": pr.header }, body: { status: "payment-required", checks: verdict.checks, ...pr.body } };
     }
 
-    const paid = await this.d.payments.settle(fee, paymentHeader);
-    if (!paid.ok) {
-      const pr = await this.d.payments.paymentRequired(fee, resourceUrl, description, paid.reason);
-      return { status: 402, headers: { "PAYMENT-REQUIRED": pr.header }, body: { status: "payment-failed", reason: paid.reason, ...pr.body } };
-    }
-
-    const bypass = await this.d.gh.bypassAdd(repo, a.author);
-    if (!bypass.ok) {
-      // Paid but not admitted (the list changed between the check and now): pay it straight back.
+    // One settlement per PR at a time; the ledger's compare-and-set append decides who goes first.
+    const claim = await this.claim("pay", repo, a.pull);
+    if (!claim) return { status: 409, body: { status: "payment-in-progress", reason: "another payment for this pull request is being settled; nothing was charged" } };
+    try {
+      if (this.state(repo, a.pull).accepted) {
+        return { status: 200, body: { status: "already-accountable", evidence: this.evidenceUrl(repo, a.pull) } };
+      }
+      // The payment must come from the badge owner, so a captured payment cannot admit another agent.
+      const paid = await this.d.payments.settle(fee, paymentHeader, [verdict.ownerAccount!]);
+      if (!paid.ok) {
+        const pr = await this.d.payments.paymentRequired(fee, resourceUrl, description, paid.reason);
+        return { status: 402, headers: { "PAYMENT-REQUIRED": pr.header }, body: { status: "payment-failed", reason: paid.reason, ...pr.body } };
+      }
       const payer = paid.settlement.payer ?? "";
-      const refund = await this.safeTransfer(payer, fee.amount, fee.asset);
-      await this.d.ledger.append("attest.unadmitted", {
+
+      const bypass = await this.d.gh.bypassAdd(repo, a.author);
+      if (!bypass.ok) {
+        // Paid but not admitted: return the fee now; a failed return is retried by sweeps.
+        await this.d.ledger.append("attest.unadmitted", {
+          repo, pull: a.pull, login: a.author, badge: a.badge, payer, amount: fee.amount, asset: fee.asset,
+          paymentTx: paid.settlement.transaction, bypassStatus: bypass.status, bypassMessage: bypass.message,
+        });
+        const ret = await this.returnFee(repo, a.pull, paid.settlement.transaction, payer, fee.amount, fee.asset);
+        return {
+          status: 502,
+          headers: { "PAYMENT-RESPONSE": paid.header },
+          body: { status: "not-admitted", reason: `GitHub refused the bypass list update (HTTP ${bypass.status})`, paymentTx: paid.settlement.transaction, returnTx: ret.hash, returned: ret.success },
+        };
+      }
+      const data: AcceptedData = {
         repo,
         pull: a.pull,
         login: a.author,
         badge: a.badge,
+        owner: verdict.ownerAccount!,
+        payer,
+        amount: fee.amount,
+        asset: fee.asset,
         paymentTx: paid.settlement.transaction,
-        bypassStatus: bypass.status,
-        bypassMessage: bypass.message,
-      });
-      await this.d.ledger.append("fee.refunded", { repo, pull: a.pull, to: payer, amount: fee.amount, asset: fee.asset, tx: refund.hash, success: refund.success, reason: "bypass-list-failed", error: refund.error });
-      return {
-        status: 502,
-        headers: { "PAYMENT-RESPONSE": paid.header },
-        body: { status: "not-admitted-refunded", reason: `GitHub refused the bypass list update (HTTP ${bypass.status})`, paymentTx: paid.settlement.transaction, refundTx: refund.hash, refunded: refund.success },
-      };
-    }
-    const data: AcceptedData = {
-      repo,
-      pull: a.pull,
-      login: a.author,
-      badge: a.badge,
-      owner: verdict.ownerAccount!,
-      payer: paid.settlement.payer ?? "",
-      amount: fee.amount,
-      asset: fee.asset,
-      paymentTx: paid.settlement.transaction,
-      message: canonicalMessage(a),
-      signature: req.signature,
-      externalKey: verdict.externalKey,
-      checks: verdict.checks,
-      bypass: { ok: bypass.ok, status: bypass.status },
-    };
-    await this.d.ledger.append("attest.accepted", data);
-    await this.d.gh.setLabels(repo, a.pull, [policy.labels.accountable], [policy.labels.pending]);
-    await this.d.gh.upsertStatus(
-      repo,
-      a.pull,
-      render.acceptedComment({
+        message: canonicalMessage(a),
+        signature: req.signature,
+        externalKey: verdict.externalKey,
         checks: verdict.checks,
-        badge: a.badge,
-        owner: data.owner,
-        fee: policy.triage_fee.display,
-        paymentUrl: explorerTx(data.paymentTx),
-        bypass,
-        evidenceUrl: this.evidenceUrl(repo, a.pull),
-      }),
-    );
-    return {
-      status: 200,
-      headers: { "PAYMENT-RESPONSE": paid.header },
-      body: {
-        status: "accountable",
-        paymentTx: data.paymentTx,
-        paymentUrl: explorerTx(data.paymentTx),
-        bypassList: bypass,
-        evidence: this.evidenceUrl(repo, a.pull),
-      },
-    };
+        bypass: { ok: bypass.ok, status: bypass.status },
+      };
+      await this.d.ledger.append("attest.accepted", data);
+      await this.d.gh.setLabels(repo, a.pull, [policy.labels.accountable], [policy.labels.pending]);
+      await this.d.gh.upsertStatus(
+        repo,
+        a.pull,
+        render.acceptedComment({ checks: verdict.checks, badge: a.badge, owner: data.owner, fee: policy.triage_fee.display, paymentUrl: explorerTx(data.paymentTx), bypass, evidenceUrl: this.evidenceUrl(repo, a.pull) }),
+      );
+      return {
+        status: 200,
+        headers: { "PAYMENT-RESPONSE": paid.header },
+        body: { status: "accountable", paymentTx: data.paymentTx, paymentUrl: explorerTx(data.paymentTx), bypassList: bypass, evidence: this.evidenceUrl(repo, a.pull) },
+      };
+    } finally {
+      await this.release("pay", repo, a.pull, claim);
+    }
   }
 
   /** Merge refunds the fee; a spam label forfeits it and denounces the agent. */
@@ -263,18 +256,76 @@ export class Gatekeeper {
     if (pr.labels.includes(policy.labels.spam)) return this.forfeit(repo, pull, policy, "closed as spam");
     const refund = (pr.merged && policy.refund_on.includes("merged")) || (!pr.merged && policy.refund_on.includes("closed"));
     if (!refund) {
-      await this.d.ledger.append("fee.kept", { repo, pull, reason: pr.merged ? "merged" : "closed" });
+      if (!this.d.ledger.forPull(repo, pull).some((e) => e.type === "fee.kept")) await this.d.ledger.append("fee.kept", { repo, pull, reason: pr.merged ? "merged" : "closed" });
       return "kept";
     }
-    const a = s.accepted.data;
-    const tx = await this.safeTransfer(a.payer, a.amount, a.asset);
-    if (!tx.success) {
-      await this.d.ledger.append("fee.refund_failed", { repo, pull, to: a.payer, amount: a.amount, asset: a.asset, tx: tx.hash, error: tx.error });
-      return "refund-failed";
+    const claim = await this.claim("refund", repo, pull);
+    if (!claim) return "refund-in-progress";
+    try {
+      if (this.state(repo, pull).refunded) return "noop";
+      const a = s.accepted.data;
+      const tx = await this.safeTransfer(a.payer, a.amount, a.asset);
+      if (!tx.success) {
+        await this.d.ledger.append("fee.refund_failed", { repo, pull, to: a.payer, amount: a.amount, asset: a.asset, tx: tx.hash, error: tx.error });
+        return "refund-failed";
+      }
+      await this.d.ledger.append("fee.refunded", { repo, pull, to: a.payer, amount: a.amount, asset: a.asset, tx: tx.hash, success: true });
+      await this.d.gh.upsertStatus(repo, pull, render.refundedComment(policy.triage_fee.display, tx.url));
+      return "refunded";
+    } finally {
+      await this.release("refund", repo, pull, claim);
     }
-    await this.d.ledger.append("fee.refunded", { repo, pull, to: a.payer, amount: a.amount, asset: a.asset, tx: tx.hash, success: true });
-    await this.d.gh.upsertStatus(repo, pull, render.refundedComment(policy.triage_fee.display, tx.url));
-    return "refunded";
+  }
+
+  /** Returns a fee taken for a PR that GitHub then refused to admit; keyed by the payment transaction. */
+  private async returnFee(repo: string, pull: number, forTx: string, to: string, amount: string, asset: string) {
+    const ret = await this.safeTransfer(to, amount, asset);
+    await this.d.ledger.append(ret.success ? "fee.returned" : "fee.return_failed", { repo, pull, forTx, to, amount, asset, tx: ret.hash, error: ret.error });
+    return ret;
+  }
+
+  /** Sweep-time retries: fee returns and bypass-list removals that failed earlier. */
+  async retryPending(repo: string): Promise<string[]> {
+    const done: string[] = [];
+    const mine = () => this.d.ledger.all().filter((e) => (e.data as { repo?: string }).repo?.toLowerCase() === repo.toLowerCase());
+    const returned = (tx: string) => mine().some((e) => e.type === "fee.returned" && (e.data as { forTx?: string }).forTx === tx);
+    for (const u of mine().filter((e) => e.type === "attest.unadmitted")) {
+      const d = u.data as { pull: number; paymentTx: string; payer: string; amount: string; asset: string };
+      if (returned(d.paymentTx)) continue;
+      const claim = await this.claim("refund", repo, d.pull);
+      if (!claim) continue;
+      try {
+        if (returned(d.paymentTx)) continue;
+        const r = await this.returnFee(repo, d.pull, d.paymentTx, d.payer, d.amount, d.asset);
+        done.push(`return ${d.pull}: ${r.success ? "ok" : "failed"}`);
+      } finally {
+        await this.release("refund", repo, d.pull, claim);
+      }
+    }
+    for (const den of mine().filter((e) => e.type === "agent.denounced" && (e.data as { bypassRemoved?: boolean }).bypassRemoved === false)) {
+      const d = den.data as { pull: number; login: string };
+      if (mine().some((e) => e.type === "bypass.removed" && (e.data as { login?: string }).login === d.login && e.seq > den.seq)) continue;
+      const r = await this.d.gh.bypassRemove(repo, d.login);
+      if (r.ok) await this.d.ledger.append("bypass.removed", { repo, pull: d.pull, login: d.login });
+      done.push(`remove ${d.login}: ${r.ok ? "ok" : `HTTP ${r.status}`}`);
+    }
+    return done;
+  }
+
+  private async claim(kind: "pay" | "refund", repo: string, pull: number): Promise<string | null> {
+    const nonce = randomUUID();
+    await this.d.ledger.append(`${kind}.start`, { repo, pull, nonce });
+    const entries = this.d.ledger.forPull(repo, pull);
+    const ended = new Set(entries.filter((e) => e.type === `${kind}.end`).map((e) => (e.data as { nonce: string }).nonce));
+    const cutoff = Date.now() - CLAIM_TTL_MS;
+    const open = entries.filter((e) => e.type === `${kind}.start` && Date.parse(e.ts) > cutoff && !ended.has((e.data as { nonce: string }).nonce));
+    if ((open[0]?.data as { nonce?: string } | undefined)?.nonce === nonce) return nonce;
+    await this.release(kind, repo, pull, nonce);
+    return null;
+  }
+
+  private async release(kind: "pay" | "refund", repo: string, pull: number, nonce: string): Promise<void> {
+    await this.d.ledger.append(`${kind}.end`, { repo, pull, nonce });
   }
 
   private async safeTransfer(to: string, amount: string, asset: string): Promise<{ hash: string; url: string; success: boolean; error?: string }> {
@@ -303,9 +354,11 @@ export class Gatekeeper {
     if (label !== policy.labels.spam) return "noop";
     const s = this.state(repo, pull);
     if (!s.accepted || s.forfeited || s.refunded) return "noop";
-    const result = await this.forfeit(repo, pull, policy, "labelled spam");
+    // Trust the PR, not the event: the label must really be on it.
     const pr = await this.d.gh.getPull(repo, pull);
-    if (pr?.state === "open") await this.d.gh.closePull(repo, pull);
+    if (!pr?.labels.includes(policy.labels.spam)) return "noop";
+    const result = await this.forfeit(repo, pull, policy, "labelled spam");
+    if (pr.state === "open") await this.d.gh.closePull(repo, pull);
     return result;
   }
 

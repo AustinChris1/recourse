@@ -56,7 +56,7 @@ export class TriagePayments {
   }
 
   /** Verifies and settles a PAYMENT-SIGNATURE header against the fee. */
-  async settle(fee: Fee, paymentHeader: string): Promise<
+  async settle(fee: Fee, paymentHeader: string, allowedPayers?: string[]): Promise<
     { ok: true; settlement: SettleResponse; header: string; payload: PaymentPayload } | { ok: false; reason: string }
   > {
     let payload: PaymentPayload;
@@ -70,6 +70,9 @@ export class TriagePayments {
     if (!match) return { ok: false, reason: "payment does not match the posted triage fee" };
     const verified = await this.server.verifyPayment(payload, match);
     if (!verified.isValid) return { ok: false, reason: verified.invalidMessage ?? verified.invalidReason ?? "payment invalid" };
+    if (allowedPayers?.length && !allowedPayers.includes(verified.payer ?? "")) {
+      return { ok: false, reason: `payment must come from the badge owner account; got ${verified.payer ?? "unknown"}` };
+    }
     const settlement = await this.server.settlePayment(payload, match);
     if (!settlement.success) return { ok: false, reason: settlement.errorMessage ?? settlement.errorReason ?? "settlement failed" };
     return { ok: true, settlement, header: encodePaymentResponseHeader(settlement), payload };

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { App, type Octokit } from "octokit";
 import { required, secret } from "../config.js";
 import type { PullContext } from "../attest/verify.js";
@@ -24,7 +25,8 @@ export class GitHub {
     this.app = new App({
       appId: required("GITHUB_APP_ID"),
       privateKey,
-      webhooks: { secret: process.env.GITHUB_WEBHOOK_SECRET ?? "unused-in-poll-mode" },
+      // Without a configured secret, use an unguessable one so no webhook can ever verify.
+      webhooks: { secret: process.env.GITHUB_WEBHOOK_SECRET || randomBytes(32).toString("hex") },
     });
   }
 
