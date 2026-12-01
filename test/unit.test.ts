@@ -5,7 +5,7 @@ import { Wallet } from "ethers";
 import { describe, expect, it } from "vitest";
 import { canonicalMessage, declaredBadge, recoverPublicKey, signAttestation, uncompressedPublicKey, type Attestation } from "../src/attest/message.js";
 import { verifyAttestation, type PullContext } from "../src/attest/verify.js";
-import { Ledger } from "../src/ledger/log.js";
+import { FileStore, Ledger, RedisStore } from "../src/ledger/log.js";
 import { parsePolicy, parseVouched } from "../src/github/policy.js";
 import { BadgeDenylist } from "../src/gatekeeper/denylist.js";
 import { extractAccount } from "../src/registry/client.js";
@@ -47,18 +47,41 @@ describe("attestation message", () => {
 });
 
 describe("ledger", () => {
-  it("chains entries and detects tampering", () => {
+  it("chains entries and detects tampering", async () => {
     const dir = tmp();
     const path = join(dir, "ledger.jsonl");
-    const l = new Ledger(path);
-    l.append("a", { repo: "x/y", pull: 1 });
-    l.append("b", { repo: "x/y", pull: 1, n: 2 });
+    const l = await Ledger.open(new FileStore(path));
+    await l.append("a", { repo: "x/y", pull: 1 });
+    await l.append("b", { repo: "x/y", pull: 1, n: 2 });
     expect(l.verify()).toBeNull();
-    expect(new Ledger(path).head()).toBe(l.head());
+    expect((await Ledger.open(new FileStore(path))).head()).toBe(l.head());
     const lines = readFileSync(path, "utf8").trim().split("\n");
     lines[0] = lines[0]!.replace('"pull":1', '"pull":2');
     writeFileSync(path, lines.join("\n") + "\n");
-    expect(() => new Ledger(path)).toThrow(/chain broken at seq 0/);
+    await expect(Ledger.open(new FileStore(path))).rejects.toThrow(/chain broken at seq 0/);
+  });
+
+  it("two writers on one store never fork the chain (Redis compare-and-set)", async () => {
+    // Fake that mirrors the Lua script: append only when ARGV[1] equals the stored head.
+    const list: string[] = [];
+    let head: string | null = null;
+    const redis = {
+      lrange: async () => [...list],
+      eval: async (_s: string, _k: string[], args: string[]) => {
+        if ((head ?? args[2]) !== args[0]) return 0;
+        list.push(args[1]!);
+        head = args[3]!;
+        return 1;
+      },
+    };
+    const a = await Ledger.open(new RedisStore(redis as never));
+    const b = await Ledger.open(new RedisStore(redis as never));
+    await a.append("x", { n: 1 });
+    await b.append("y", { n: 2 }); // b's view is stale: it must reload and retry
+    const c = await Ledger.open(new RedisStore(redis as never));
+    expect(c.size()).toBe(2);
+    expect(c.verify()).toBeNull();
+    expect(c.all().map((e) => e.type)).toEqual(["x", "y"]);
   });
 });
 

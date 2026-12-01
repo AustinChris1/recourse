@@ -72,14 +72,18 @@ sequenceDiagram
 
 ## Quick start
 
+Full walkthrough: [docs/SETUP.md](docs/SETUP.md).
+
 ```bash
 pnpm install
-cp .env.example .env          # fill in accounts, GitHub App, badges (see docs/SETUP.md)
-pnpm doctor                # checks registry, accounts, badges, CIS-8 bindings, App permissions
-pnpm gatekeeper            # maintainer side
-pnpm contributor:attest owner/repo 12      # or add the MCP server below to your agent
-pnpm test                      # 27 tests; LIVE=1 pnpm test also hits the testnet registry
+cp .env.example .env                    # accounts, GitHub App, badges
+pnpm doctor                             # checks registry, accounts, badges, CIS-8 bindings, App permissions
+pnpm gatekeeper                         # local gatekeeper (polls GitHub, no public URL needed)
+pnpm contributor:attest owner/repo 12   # or add the MCP server below to your agent
+pnpm test                               # 28 tests; LIVE=1 pnpm test also hits the testnet registry
 ```
+
+**Deploy on Vercel:** import the repo. Vercel detects Hono from `src/index.ts`, so no configuration is needed. Connect Upstash Redis from the Marketplace (it stores the audit log), set the env vars, and point the GitHub App webhook at `/github/webhook`. A daily cron (`vercel.json`) sweeps for anything a webhook missed.
 
 To run as an MCP server inside Claude Code, Cursor or any MCP client:
 

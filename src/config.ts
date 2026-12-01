@@ -61,7 +61,7 @@ export const config = {
     useTls: env("CCD_GRPC_TLS", "true") !== "false",
   },
   registryMcpUrl: env("REGISTRY_MCP_URL", "https://agent-registry-mcp.concordium.com/mcp")!,
-  dataDir: env("RECOURSE_DATA_DIR", "./data")!,
+  dataDir: env("RECOURSE_DATA_DIR", process.env.VERCEL ? "/tmp/recourse" : "./data")!,
   port: Number(env("PORT", "8402")),
   publicUrl: env("PUBLIC_URL", `http://localhost:${env("PORT", "8402")}`)!,
 };

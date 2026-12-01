@@ -12,7 +12,7 @@ const engine = new Gatekeeper({
   gh: {} as never,
   registry,
   payments: {} as never,
-  ledger: new Ledger(),
+  ledger: await Ledger.open(),
   denylist: new BadgeDenylist(),
   maintainer,
   sponsor,

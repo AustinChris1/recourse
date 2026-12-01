@@ -7,7 +7,7 @@ import { signAttestation, uncompressedPublicKey, type Attestation } from "../src
 import { BadgeDenylist } from "../src/gatekeeper/denylist.js";
 import { Gatekeeper } from "../src/gatekeeper/engine.js";
 import { parsePolicy } from "../src/github/policy.js";
-import { Ledger } from "../src/ledger/log.js";
+import { FileStore, Ledger } from "../src/ledger/log.js";
 
 const agentKey = Wallet.createRandom();
 const OWNER = "3dt3UMPzRASZndjmKpSWgCP2HhmoxZrgs8FDPtZjNHZzj13hhB";
@@ -16,7 +16,7 @@ const BADGE = "Mf22soLh1NuZYFgBK8iSs";
 const REPO = "acme/widgets";
 const HEAD = "c".repeat(40);
 
-function setup() {
+async function setup() {
   const dir = mkdtempSync(join(tmpdir(), "recourse-engine-"));
   const pr = { state: "open" as "open" | "closed", headSha: HEAD, author: "helper-bot", authorType: "User", body: `recourse-badge: ${BADGE}`, merged: false, labels: [] as string[], createdAt: new Date().toISOString() };
   const calls: string[] = [];
@@ -46,7 +46,7 @@ function setup() {
   const transfer = vi.fn(async () => ({ hash: "e".repeat(64), url: "https://ccdexplorer.io/testnet/transaction/eee", success: true }));
   const submitBuild = vi.fn(async () => ({ hash: "d".repeat(64), url: "u", success: true }));
   const signer = (b: string) => ({ base58: b, address: {} as never, signer: {} as never });
-  const ledger = new Ledger(join(dir, "ledger.jsonl"));
+  const ledger = await Ledger.open(new FileStore(join(dir, "ledger.jsonl")));
   const engine = new Gatekeeper({
     gh: gh as never,
     registry: registry as never,
@@ -71,17 +71,17 @@ async function request(key = agentKey) {
 
 describe("Gatekeeper", () => {
   it("gates an unknown author and skips collaborators", async () => {
-    const t = setup();
+    const t = await setup();
     expect(await t.engine.onOpened(REPO, 7)).toBe("gated");
     expect(t.calls).toContain("labels:recourse:pending");
     expect(await t.engine.onOpened(REPO, 7)).toBe("already");
-    const t2 = setup();
+    const t2 = await setup();
     t2.gh.hasWriteAccess.mockResolvedValue(true);
     expect(await t2.engine.onOpened(REPO, 7)).toBe("skipped");
   });
 
   it("rejects a key that is not bound to the badge owner, without asking for payment", async () => {
-    const t = setup();
+    const t = await setup();
     const res = await t.engine.attest(await request(Wallet.createRandom()), undefined);
     expect(res.status).toBe(403);
     expect(t.payments.paymentRequired).not.toHaveBeenCalled();
@@ -89,7 +89,7 @@ describe("Gatekeeper", () => {
   });
 
   it("asks for payment (402), then settles, adds to the bypass list and records evidence", async () => {
-    const t = setup();
+    const t = await setup();
     const req = await request();
     const first = await t.engine.attest(req, undefined);
     expect(first.status).toBe(402);
@@ -105,7 +105,7 @@ describe("Gatekeeper", () => {
   });
 
   it("refunds the payer when the PR is merged", async () => {
-    const t = setup();
+    const t = await setup();
     const req = await request();
     await t.engine.attest(req, "PAYMENT");
     t.gh.getPull.mockResolvedValue({ ...t.pr, state: "closed", merged: true });
@@ -115,7 +115,7 @@ describe("Gatekeeper", () => {
   });
 
   it("forfeits, removes from the bypass list and denounces across repos on spam", async () => {
-    const t = setup();
+    const t = await setup();
     await t.engine.attest(await request(), "PAYMENT");
     t.gh.getPull.mockResolvedValue({ ...t.pr, labels: ["recourse:spam"] });
     expect(await t.engine.onLabeled(REPO, 7, "recourse:spam")).toBe("forfeited");
@@ -135,14 +135,14 @@ describe("Gatekeeper", () => {
   });
 
   it("a denounced author is closed on sight in a repo sharing the trust list", async () => {
-    const t = setup();
+    const t = await setup();
     t.files.set("VOUCHED.td", "-github:helper-bot recourse: spam in other/repo#1\n");
     expect(await t.engine.onOpened(REPO, 7)).toBe("closed-denounced");
     expect(t.calls).toContain("close");
   });
 
   it("anchors the ledger head in CIS-8004 metadata", async () => {
-    const t = setup();
+    const t = await setup();
     await t.engine.onOpened(REPO, 7);
     const head = t.ledger.head();
     const r = await t.engine.anchor();

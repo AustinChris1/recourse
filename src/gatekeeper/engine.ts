@@ -117,7 +117,7 @@ export class Gatekeeper {
     const vouch = await this.d.gh.vouchState(repo, login);
     const trustVouch = this.d.trustRepo ? await this.trustVouch(login) : "unknown";
     if (vouch === "denounced" || trustVouch === "denounced") {
-      this.d.ledger.append("pull.denounced_author", { repo, pull, login });
+      await this.d.ledger.append("pull.denounced_author", { repo, pull, login });
       await this.d.gh.upsertStatus(repo, pull, render.denouncedAuthorComment(login));
       if (policy.mode === "gate") await this.d.gh.closePull(repo, pull);
       return "closed-denounced";
@@ -125,7 +125,7 @@ export class Gatekeeper {
     if (vouch === "vouched") return "skipped";
 
     const deadline = new Date(Date.parse(pr.createdAt) + policy.grace_minutes * 60_000);
-    this.d.ledger.append("pull.gated", { repo, pull, login, head: pr.headSha, deadline: deadline.toISOString(), mode: policy.mode });
+    await this.d.ledger.append("pull.gated", { repo, pull, login, head: pr.headSha, deadline: deadline.toISOString(), mode: policy.mode });
     await this.d.gh.setLabels(repo, pull, [policy.labels.pending]);
     await this.d.gh.upsertStatus(
       repo,
@@ -160,7 +160,7 @@ export class Gatekeeper {
     });
 
     if (!verdict.pass) {
-      this.d.ledger.append("attest.rejected", { repo, pull: a.pull, badge: a.badge, checks: verdict.checks });
+      await this.d.ledger.append("attest.rejected", { repo, pull: a.pull, badge: a.badge, checks: verdict.checks });
       // Gated PRs only, so junk attestations can't overwrite an accepted PR's status.
       if (this.state(repo, a.pull).gated) {
         await this.d.gh.upsertStatus(repo, a.pull, render.rejectedComment(verdict.checks, a.badge)).catch(() => undefined);
@@ -199,7 +199,7 @@ export class Gatekeeper {
       checks: verdict.checks,
       bypass: { ok: bypass.ok, status: bypass.status },
     };
-    this.d.ledger.append("attest.accepted", data);
+    await this.d.ledger.append("attest.accepted", data);
     await this.d.gh.setLabels(repo, a.pull, [policy.labels.accountable], [policy.labels.pending]);
     await this.d.gh.upsertStatus(
       repo,
@@ -236,12 +236,12 @@ export class Gatekeeper {
     if (pr.labels.includes(policy.labels.spam)) return this.forfeit(repo, pull, policy, "closed as spam");
     const refund = (pr.merged && policy.refund_on.includes("merged")) || (!pr.merged && policy.refund_on.includes("closed"));
     if (!refund) {
-      this.d.ledger.append("fee.kept", { repo, pull, reason: pr.merged ? "merged" : "closed" });
+      await this.d.ledger.append("fee.kept", { repo, pull, reason: pr.merged ? "merged" : "closed" });
       return "kept";
     }
     const a = s.accepted.data;
     const tx = await this.d.transfer(this.d.maintainer, a.payer, a.amount, a.asset, this.d.sponsor);
-    this.d.ledger.append("fee.refunded", { repo, pull, to: a.payer, amount: a.amount, asset: a.asset, tx: tx.hash, success: tx.success });
+    await this.d.ledger.append("fee.refunded", { repo, pull, to: a.payer, amount: a.amount, asset: a.asset, tx: tx.hash, success: tx.success });
     await this.d.gh.upsertStatus(repo, pull, render.refundedComment(policy.triage_fee.display, tx.url));
     return tx.success ? "refunded" : "refund-failed";
   }
@@ -266,8 +266,8 @@ export class Gatekeeper {
       await this.d.gh.appendLine(this.d.trustRepo, "VOUCHED.td", `-github:${a.login} recourse: ${why}`, `recourse: denounce ${a.login}`);
       await this.d.gh.appendLine(this.d.trustRepo, "DENOUNCED.badges", badgeLine, `recourse: denounce badge ${a.badge}`);
     }
-    this.d.ledger.append("fee.forfeited", { repo, pull, amount: a.amount, asset: a.asset, reason });
-    this.d.ledger.append("agent.denounced", { repo, pull, login: a.login, badge: a.badge, owner: a.owner, bypassRemoved: removed.ok, trustRepo: this.d.trustRepo });
+    await this.d.ledger.append("fee.forfeited", { repo, pull, amount: a.amount, asset: a.asset, reason });
+    await this.d.ledger.append("agent.denounced", { repo, pull, login: a.login, badge: a.badge, owner: a.owner, bypassRemoved: removed.ok, trustRepo: this.d.trustRepo });
     await this.d.gh.upsertStatus(
       repo,
       pull,
@@ -284,7 +284,7 @@ export class Gatekeeper {
     if (Date.now() < Date.parse((s.gated.data as { deadline: string }).deadline)) return false;
     const pr = await this.d.gh.getPull(repo, pull);
     if (!pr || pr.state !== "open") return false;
-    this.d.ledger.append("pull.expired", { repo, pull, login: pr.author });
+    await this.d.ledger.append("pull.expired", { repo, pull, login: pr.author });
     await this.d.gh.upsertStatus(repo, pull, render.expiredComment());
     await this.d.gh.closePull(repo, pull);
     return true;
@@ -303,7 +303,7 @@ export class Gatekeeper {
       sender: this.d.maintainer.base58,
     });
     const tx = await this.d.submitBuild(build, this.d.maintainer, this.d.sponsor);
-    this.d.ledger.append("ledger.anchored", { head, seq, tx: tx.hash, success: tx.success });
+    await this.d.ledger.append("ledger.anchored", { head, seq, tx: tx.hash, success: tx.success });
     return { head, seq, tx };
   }
 

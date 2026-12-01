@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { Redis } from "@upstash/redis";
 import { config } from "../config.js";
 
 // Evidence after the fact, not a guardrail: the head is pinned in CIS-8004 metadata recourse.logHead.
@@ -28,19 +29,75 @@ export function entryHash(e: Omit<LedgerEntry, "hash">): string {
   return createHash("sha256").update(canonical({ seq: e.seq, ts: e.ts, type: e.type, data: e.data, prev: e.prev })).digest("hex");
 }
 
+// append() must succeed only when entry.prev is the stored head, so concurrent writers can't fork the chain.
+export interface LedgerStore {
+  load(): Promise<LedgerEntry[]>;
+  append(entry: LedgerEntry): Promise<boolean>;
+}
+
+export class FileStore implements LedgerStore {
+  constructor(readonly path: string = join(config.dataDir, "ledger.jsonl")) {
+    mkdirSync(dirname(path), { recursive: true });
+  }
+  async load(): Promise<LedgerEntry[]> {
+    if (!existsSync(this.path)) return [];
+    return readFileSync(this.path, "utf8").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l) as LedgerEntry);
+  }
+  async append(entry: LedgerEntry): Promise<boolean> {
+    const all = await this.load();
+    if ((all.at(-1)?.hash ?? GENESIS) !== entry.prev) return false;
+    appendFileSync(this.path, `${JSON.stringify(entry)}\n`);
+    return true;
+  }
+}
+
+const APPEND_LUA = `
+local head = redis.call('GET', KEYS[2]) or ARGV[3]
+if head ~= ARGV[1] then return 0 end
+redis.call('RPUSH', KEYS[1], ARGV[2])
+redis.call('SET', KEYS[2], ARGV[4])
+return 1`;
+
+export class RedisStore implements LedgerStore {
+  constructor(
+    private readonly redis: Pick<Redis, "lrange" | "eval">,
+    private readonly key = "recourse:ledger",
+  ) {}
+  async load(): Promise<LedgerEntry[]> {
+    const rows = await this.redis.lrange<string>(this.key, 0, -1);
+    return rows.map((r) => (typeof r === "string" ? (JSON.parse(r) as LedgerEntry) : (r as LedgerEntry)));
+  }
+  async append(entry: LedgerEntry): Promise<boolean> {
+    const ok = await this.redis.eval(APPEND_LUA, [this.key, `${this.key}:head`], [entry.prev, JSON.stringify(entry), GENESIS, entry.hash]);
+    return Number(ok) === 1;
+  }
+}
+
+/** Upstash Redis when its REST env vars are set (the Vercel Marketplace sets KV_REST_API_*), else a local file. */
+export function defaultStore(): LedgerStore {
+  const url = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
+  if (url && token) return new RedisStore(new Redis({ url, token, automaticDeserialization: false }));
+  if (process.env.VERCEL) throw new Error("On Vercel the ledger needs Upstash Redis: add it from the Vercel Marketplace (sets KV_REST_API_URL/TOKEN)");
+  return new FileStore();
+}
+
 export class Ledger {
   private entries: LedgerEntry[] = [];
 
-  constructor(readonly path: string = join(config.dataDir, "ledger.jsonl")) {
-    mkdirSync(dirname(path), { recursive: true });
-    if (existsSync(path)) {
-      this.entries = readFileSync(path, "utf8")
-        .split(/\r?\n/)
-        .filter(Boolean)
-        .map((l) => JSON.parse(l) as LedgerEntry);
-      const bad = this.verify();
-      if (bad !== null) throw new Error(`ledger chain broken at seq ${bad} (${path})`);
-    }
+  private constructor(private readonly store: LedgerStore) {}
+
+  static async open(store: LedgerStore = defaultStore()): Promise<Ledger> {
+    const l = new Ledger(store);
+    await l.refresh();
+    return l;
+  }
+
+  /** Reloads from the store; serverless instances call this at the start of each request. */
+  async refresh(): Promise<void> {
+    this.entries = await this.store.load();
+    const bad = this.verify();
+    if (bad !== null) throw new Error(`ledger chain broken at seq ${bad}`);
   }
 
   head(): string {
@@ -51,12 +108,17 @@ export class Ledger {
     return this.entries.length;
   }
 
-  append<T extends Record<string, unknown>>(type: string, data: T): LedgerEntry<T> {
-    const base = { seq: this.entries.length, ts: new Date().toISOString(), type, data, prev: this.head() };
-    const entry = { ...base, hash: entryHash(base) } as LedgerEntry<T>;
-    appendFileSync(this.path, `${JSON.stringify(entry)}\n`);
-    this.entries.push(entry as LedgerEntry);
-    return entry;
+  async append<T extends Record<string, unknown>>(type: string, data: T): Promise<LedgerEntry<T>> {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const base = { seq: this.entries.length, ts: new Date().toISOString(), type, data, prev: this.head() };
+      const entry = { ...base, hash: entryHash(base) } as LedgerEntry<T>;
+      if (await this.store.append(entry as LedgerEntry)) {
+        this.entries.push(entry as LedgerEntry);
+        return entry;
+      }
+      await this.refresh();
+    }
+    throw new Error("ledger append kept conflicting with concurrent writers");
   }
 
   all(): readonly LedgerEntry[] {
