@@ -108,6 +108,14 @@ export async function sweepAll(c: Ctx): Promise<string[]> {
 
 const app = new Hono();
 
+// Unconfigured deployments answer 503 with the reason instead of a bare 500.
+app.onError((err, c) => {
+  const msg = err.message;
+  const unconfigured = /Missing required env var|GITHUB_APP_PRIVATE_KEY|needs Upstash/.test(msg);
+  log(unconfigured ? "not configured:" : "error:", msg);
+  return c.json({ error: unconfigured ? `gatekeeper not configured: ${msg}` : msg }, unconfigured ? 503 : 500);
+});
+
 const REQUIRED_ENV = ["MAINTAINER_CCD_ADDRESS", "SPONSOR_CCD_ADDRESS", "GITHUB_APP_ID", "GATEKEEPER_BADGE"];
 
 // Public status for the live page; reports what is missing instead of failing when unconfigured.
