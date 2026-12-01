@@ -1,6 +1,6 @@
 # Recourse setup guide (testnet, then Vercel)
 
-Follow the parts in order. Each one ends with a check so you know it worked before moving on. Budget about 90 minutes the first time. Everything is free: test CCD comes from the wallet faucet, and Vercel Hobby and Upstash both have free tiers.
+Follow the parts in order. Each one ends with a check so you know it worked before moving on. Budget about 90 minutes the first time. Everything is free: test CCD comes from the wallet faucet, and Vercel Hobby has a free tier.
 
 | Part | What you end up with | Time |
 |---|---|---|
@@ -261,11 +261,11 @@ To use the MCP server from Claude Code, Cursor or another agent instead of the C
 
 ## Part 6. Deploy the gatekeeper to Vercel
 
-What changes on Vercel: there's no poll loop, so GitHub sends webhooks. The audit log lives in Upstash Redis instead of a local file, and a daily cron sweep catches anything a webhook missed. Overdue PRs are also expired whenever a webhook for that repo arrives.
+What changes on Vercel: there's no poll loop, so GitHub sends webhooks. The audit log is written to `ledger/recourse.jsonl` in your trust repo instead of a local file (no database needed; it is public and every entry is a commit), and a daily cron sweep catches anything a webhook missed. Overdue PRs are also expired whenever a webhook for that repo arrives.
 
 1. Push the project to GitHub (public, since the submission needs a public repo).
 2. In Vercel: **Add New → Project → Import** your repo. `vercel.json` sets everything: Vite builds the site into `public/` and the API runs as the function `api/index.ts`. Deploy once; the site works immediately and the gatekeeper reports itself as not connected until step 4.
-3. In the project: **Storage → Create Database → Upstash (Redis)**, free plan, and connect it to the project. This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+3. Nothing to add for storage: the gatekeeper writes its audit log to the trust repo through the GitHub App. (Upstash Redis still works if you prefer it: set `KV_REST_API_URL` and `KV_REST_API_TOKEN`.)
 4. In **Settings → Environment Variables**, add everything from your `.env` except the local-only lines, with these differences:
 
    | Variable | Value on Vercel |
@@ -316,5 +316,5 @@ Copy every CCDExplorer link (registrations, key binding, payment, refund, anchor
 | PR never gets labelled (local) | Is `pnpm gatekeeper` running? Is the App installed on that repo? Is the author a collaborator? Collaborators are exempt by design. |
 | PR never gets labelled (Vercel) | Check the App's recent deliveries under Advanced: a 401 means the webhook secret doesn't match; no deliveries means the webhook isn't active. |
 | `payment-failed … insufficient` | The contributor account needs at least the fee in CCD. |
-| `On Vercel the ledger needs Upstash Redis` | Connect Upstash to the project (Part 6.3) and redeploy. |
+| `On Vercel the ledger needs RECOURSE_TRUST_REPO` | Set `RECOURSE_TRUST_REPO` on Vercel and make sure the App is installed on that repo with Contents: write. |
 | `ledger chain broken` | Someone edited the ledger store by hand. That's the tamper check working. Restore it, or start a new store key for a clean demo. |

@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { config } from "../config.js";
 import { loadSigner, submitBuild, transfer } from "../chain/concordium.js";
 import { GitHub } from "../github/app.js";
-import { Ledger } from "../ledger/log.js";
+import { defaultStore, Ledger } from "../ledger/log.js";
 import { registry } from "../registry/client.js";
 import { BadgeDenylist } from "./denylist.js";
 import { Gatekeeper, type AttestRequest } from "./engine.js";
@@ -27,7 +27,7 @@ export function ctx(): Promise<Ctx> {
     const maintainer = loadSigner("MAINTAINER");
     const sponsor = loadSigner("SPONSOR");
     const gh = new GitHub();
-    const ledger = await Ledger.open();
+    const ledger = await Ledger.open(defaultStore(gh));
     const denylist = new BadgeDenylist();
     const trustRepo = process.env.RECOURSE_TRUST_REPO || undefined;
     const engine = new Gatekeeper({
@@ -112,7 +112,7 @@ const app = new Hono();
 // Unconfigured deployments answer 503 with the reason instead of a bare 500.
 app.onError((err, c) => {
   const msg = err.message;
-  const unconfigured = /Missing required env var|GITHUB_APP_PRIVATE_KEY|needs Upstash/.test(msg);
+  const unconfigured = /Missing required env var|GITHUB_APP_PRIVATE_KEY|ledger needs/.test(msg);
   log(unconfigured ? "not configured:" : "error:", msg);
   return c.json({ error: unconfigured ? `gatekeeper not configured: ${msg}` : msg }, unconfigured ? 503 : 500);
 });

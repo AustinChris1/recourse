@@ -5,7 +5,7 @@ import { Wallet } from "ethers";
 import { describe, expect, it } from "vitest";
 import { canonicalMessage, declaredBadge, recoverPublicKey, signAttestation, uncompressedPublicKey, type Attestation } from "../src/attest/message.js";
 import { verifyAttestation, type PullContext } from "../src/attest/verify.js";
-import { FileStore, Ledger, RedisStore } from "../src/ledger/log.js";
+import { FileStore, GitHubStore, Ledger, RedisStore } from "../src/ledger/log.js";
 import { parsePolicy, parseVouched } from "../src/github/policy.js";
 import { BadgeDenylist } from "../src/gatekeeper/denylist.js";
 import { extractAccount } from "../src/registry/client.js";
@@ -59,6 +59,27 @@ describe("ledger", () => {
     lines[0] = lines[0]!.replace('"pull":1', '"pull":2');
     writeFileSync(path, lines.join("\n") + "\n");
     await expect(Ledger.open(new FileStore(path))).rejects.toThrow(/chain broken at seq 0/);
+  });
+
+  it("stores the log in a GitHub repo file and survives a racing writer", async () => {
+    // Fake contents API: a write with a stale sha is refused, like GitHub's 409.
+    let file: { text: string; sha: string } | null = null;
+    let n = 0;
+    const gh = {
+      readFile: async () => (file ? { ...file } : null),
+      writeFileIfUnchanged: async (_r: string, _p: string, content: string, sha: string | undefined) => {
+        if ((file?.sha ?? undefined) !== sha) return false;
+        file = { text: content, sha: `s${++n}` };
+        return true;
+      },
+    };
+    const a = await Ledger.open(new GitHubStore(gh, "o/trust"));
+    const b = await Ledger.open(new GitHubStore(gh, "o/trust"));
+    await a.append("x", { n: 1 });
+    await b.append("y", { n: 2 });
+    const c = await Ledger.open(new GitHubStore(gh, "o/trust"));
+    expect(c.all().map((e) => e.type)).toEqual(["x", "y"]);
+    expect(c.verify()).toBeNull();
   });
 
   it("two writers on one store never fork the chain (Redis compare-and-set)", async () => {

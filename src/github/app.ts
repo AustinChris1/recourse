@@ -158,6 +158,19 @@ export class GitHub {
     }
   }
 
+  /** Creates or updates a file only if it is still at `sha`; false on a concurrent change. */
+  async writeFileIfUnchanged(fullRepo: string, path: string, content: string, sha: string | undefined, message: string): Promise<boolean> {
+    const kit = await this.kit(fullRepo);
+    try {
+      await kit.rest.repos.createOrUpdateFileContents({ ...split(fullRepo), path, message, content: Buffer.from(content).toString("base64"), sha });
+      return true;
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      if (status === 409 || status === 422) return false;
+      throw err;
+    }
+  }
+
   /** Writes a whole file (used to publish Agent Cards to a public repo). */
   async putFile(fullRepo: string, path: string, content: string, message: string): Promise<void> {
     const kit = await this.kit(fullRepo);

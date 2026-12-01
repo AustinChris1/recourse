@@ -83,7 +83,7 @@ pnpm contributor:attest owner/repo 12   # or add the MCP server below to your ag
 pnpm test                               # 32 tests; LIVE=1 pnpm test also hits the testnet registry
 ```
 
-**Deploy on Vercel:** import the repo; `vercel.json` already sets it up. Vite builds the site to `public/`, the API runs as one Node function (`api/index.ts`), and rewrites keep `/v1/*` and `/github/*` working. Connect Upstash Redis from the Marketplace (it stores the audit log), set the env vars, and point the GitHub App webhook at `/github/webhook`. A daily cron sweeps for anything a webhook missed. Live: https://recourse-kohl.vercel.app
+**Deploy on Vercel:** import the repo; `vercel.json` already sets it up. Vite builds the site to `public/`, the API runs as one Node function (`api/index.ts`), and rewrites keep `/v1/*` and `/github/*` working. Set the env vars (the audit log is stored as `ledger/recourse.jsonl` in your public trust repo, so there is no database to add), and point the GitHub App webhook at `/github/webhook`. A daily cron sweeps for anything a webhook missed. Live: https://recourse-kohl.vercel.app
 
 To run as an MCP server inside Claude Code, Cursor or any MCP client:
 

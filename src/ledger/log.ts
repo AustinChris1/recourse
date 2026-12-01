@@ -73,12 +73,44 @@ export class RedisStore implements LedgerStore {
   }
 }
 
-/** Upstash Redis when its REST env vars are set (the Vercel Marketplace sets KV_REST_API_*), else a local file. */
-export function defaultStore(): LedgerStore {
+// The GitHub contents API refuses a write whose sha is stale, which is exactly compare-and-set.
+export interface RepoFiles {
+  readFile(repo: string, path: string): Promise<{ text: string; sha: string } | null>;
+  writeFileIfUnchanged(repo: string, path: string, content: string, sha: string | undefined, message: string): Promise<boolean>;
+}
+
+/** The audit log as a JSONL file in the public trust repo: no extra database, readable by anyone. */
+export class GitHubStore implements LedgerStore {
+  private sha: string | undefined;
+  constructor(
+    private readonly gh: RepoFiles,
+    private readonly repo: string,
+    private readonly path = "ledger/recourse.jsonl",
+  ) {}
+  async load(): Promise<LedgerEntry[]> {
+    const f = await this.gh.readFile(this.repo, this.path);
+    this.sha = f?.sha;
+    return (f?.text ?? "").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l) as LedgerEntry);
+  }
+  async append(entry: LedgerEntry): Promise<boolean> {
+    const f = await this.gh.readFile(this.repo, this.path);
+    const lines = (f?.text ?? "").split(/\r?\n/).filter(Boolean);
+    const head = lines.length ? (JSON.parse(lines[lines.length - 1]!) as LedgerEntry).hash : GENESIS;
+    if (head !== entry.prev) return false;
+    const ok = await this.gh.writeFileIfUnchanged(this.repo, this.path, `${[...lines, JSON.stringify(entry)].join("\n")}\n`, f?.sha, `recourse: ${entry.type} #${entry.seq}`);
+    if (ok) this.sha = undefined;
+    return ok;
+  }
+}
+
+/** Upstash if configured; else the trust repo on GitHub; else a local file for development. */
+export function defaultStore(gh?: RepoFiles): LedgerStore {
   const url = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
   if (url && token) return new RedisStore(new Redis({ url, token, automaticDeserialization: false }));
-  if (process.env.VERCEL) throw new Error("On Vercel the ledger needs Upstash Redis: add it from the Vercel Marketplace (sets KV_REST_API_URL/TOKEN)");
+  const trust = process.env.RECOURSE_TRUST_REPO;
+  if (gh && trust && (process.env.VERCEL || process.env.RECOURSE_LEDGER === "github")) return new GitHubStore(gh, trust);
+  if (process.env.VERCEL) throw new Error("On Vercel the ledger needs RECOURSE_TRUST_REPO (stored in that repo) or Upstash Redis");
   return new FileStore();
 }
 
