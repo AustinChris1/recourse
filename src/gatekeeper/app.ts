@@ -108,16 +108,75 @@ export async function sweepAll(c: Ctx): Promise<string[]> {
 
 const app = new Hono();
 
-app.get("/", async (c) => {
-  const { ledger } = await fresh();
-  return c.json({
+const REQUIRED_ENV = ["MAINTAINER_CCD_ADDRESS", "SPONSOR_CCD_ADDRESS", "GITHUB_APP_ID", "GATEKEEPER_BADGE"];
+
+// Public status for the live page; reports what is missing instead of failing when unconfigured.
+app.get("/v1/status", async (c) => {
+  const base = {
     service: "Recourse gatekeeper",
     network: config.network,
+    caip2: config.caip2,
+    contracts: config.contracts,
+    explorer: config.explorer,
     attest: `${config.publicUrl}/v1/attest`,
-    gatekeeperBadge: process.env.GATEKEEPER_BADGE ?? null,
-    ledger: { head: ledger.head(), size: ledger.size(), intact: ledger.verify() === null },
-  });
+    gatekeeperBadge: process.env.GATEKEEPER_BADGE || null,
+    maintainer: process.env.MAINTAINER_CCD_ADDRESS || null,
+    sponsor: process.env.SPONSOR_CCD_ADDRESS || null,
+    trustRepo: process.env.RECOURSE_TRUST_REPO || null,
+  };
+  const missing = REQUIRED_ENV.filter((k) => !process.env[k]);
+  try {
+    const { ledger } = await fresh();
+    const counts: Record<string, number> = {};
+    for (const e of ledger.all()) counts[e.type] = (counts[e.type] ?? 0) + 1;
+    const anchor = [...ledger.all()].reverse().find((e) => e.type === "ledger.anchored");
+    return c.json({
+      ...base,
+      configured: missing.length === 0,
+      missing,
+      ledger: { head: ledger.head(), size: ledger.size(), intact: ledger.verify() === null, counts, lastAnchor: anchor?.data ?? null },
+    });
+  } catch (err) {
+    return c.json({ ...base, configured: false, missing, error: (err as Error).message, ledger: null });
+  }
 });
+
+// Cheap in-memory cache so page polls don't hammer the hosted registry.
+const cache = new Map<string, { at: number; value: unknown }>();
+async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.value as T;
+  const value = await load();
+  cache.set(key, { at: Date.now(), value });
+  return value;
+}
+
+// Live Concordium testnet facts from the hosted Agent Registry; needs no gatekeeper configuration.
+app.get("/v1/network", async (c) => {
+  try {
+    const data = await cached("network", 15_000, async () => {
+      const [status, agents] = await Promise.all([
+        registry.call<{ latest_block_height: number; latest_block_hash: string }>("network_status", { network: config.network }),
+        registry.call<{ total: number; agents: Array<{ token_id: number; registered_at?: string }> }>("list_agents", { network: config.network, limit: 1 }),
+      ]);
+      return { network: config.network, blockHeight: status.latest_block_height, blockHash: status.latest_block_hash, agentsRegistered: agents.total, contracts: config.contracts, at: new Date().toISOString() };
+    });
+    return c.json(data);
+  } catch (err) {
+    return c.json({ error: (err as Error).message }, 502);
+  }
+});
+
+app.get("/v1/check-badge/:id", async (c) => {
+  const id = c.req.param("id");
+  if (!/^[1-9A-HJ-NP-Za-km-z]{8,64}$/.test(id)) return c.json({ error: "not a badge token address or account" }, 400);
+  try {
+    return c.json(await cached(`badge:${id}`, 10_000, () => registry.checkBadge(id)));
+  } catch (err) {
+    return c.json({ error: (err as Error).message }, 502);
+  }
+});
+
 app.get("/healthz", (c) => c.json({ ok: true }));
 
 app.post("/v1/attest", async (c) => {

@@ -7,3 +7,6 @@ data/
 *.export
 dist/
 .vercel/
+public/
+.impeccable/questions/
+.impeccable/review/

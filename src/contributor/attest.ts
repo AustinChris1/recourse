@@ -81,7 +81,7 @@ export async function attestPull(o: AttestOptions) {
 
   // Agents check each other: pay only a valid-badge gatekeeper whose payTo is its owner or agent wallet.
   if (o.verifyGatekeeper !== false) {
-    const info = (await (await fetch(o.gatekeeperUrl.replace(/\/$/, "") + "/")).json()) as { gatekeeperBadge?: string };
+    const info = (await (await fetch(o.gatekeeperUrl.replace(/\/$/, "") + "/v1/status")).json()) as { gatekeeperBadge?: string };
     if (!info.gatekeeperBadge) throw new Error("gatekeeper publishes no Verified by Concordium badge; not paying");
     const gk = await registry.checkBadge(info.gatekeeperBadge);
     const agent = await registry.agentByTokenAddress(info.gatekeeperBadge);
