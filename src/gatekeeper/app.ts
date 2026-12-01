@@ -230,7 +230,12 @@ app.get("/v1/cron/sweep", async (c) => {
 // GitHub drops deliveries after 10 s and refunds wait for finality, so ack first and finish in waitUntil.
 app.post("/github/webhook", async (c) => {
   const raw = await c.req.text();
-  const { gh } = await ctx();
+  let gh: GitHub;
+  try {
+    gh = (await ctx()).gh;
+  } catch (err) {
+    return c.json({ error: `gatekeeper not configured: ${(err as Error).message}` }, 503);
+  }
   const signature = c.req.header("x-hub-signature-256");
   const valid = !!signature && (await gh.app.webhooks.verify(raw, signature).catch(() => false));
   if (!valid) return c.text("bad signature", 401);

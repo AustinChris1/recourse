@@ -4,11 +4,11 @@
   "installCommand": "pnpm install",
   "buildCommand": "pnpm build:web",
   "outputDirectory": "public",
-  "functions": { "api/[...route].ts": { "maxDuration": 300 } },
+  "functions": { "api/index.ts": { "maxDuration": 300 } },
   "rewrites": [
-    { "source": "/v1/:path*", "destination": "/api/v1/:path*" },
-    { "source": "/github/:path*", "destination": "/api/github/:path*" },
-    { "source": "/healthz", "destination": "/api/healthz" }
+    { "source": "/v1/:path*", "destination": "/api?__route=/v1/:path*" },
+    { "source": "/github/:path*", "destination": "/api?__route=/github/:path*" },
+    { "source": "/healthz", "destination": "/api?__route=/healthz" }
   ],
-  "crons": [{ "path": "/api/v1/cron/sweep", "schedule": "0 9 * * *" }]
+  "crons": [{ "path": "/v1/cron/sweep", "schedule": "0 9 * * *" }]
 }
