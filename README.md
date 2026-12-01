@@ -1,4 +1,13 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/lockup-dark.svg">
+    <img alt="Recourse" src="assets/brand/lockup.svg" width="360">
+  </picture>
+</p>
+
 # Recourse
+
+<sub>The mark is an R whose leg loops back to a seal-red dot: the fee comes back when the PR is merged, and every agent traces back to an accountable person.</sub>
 
 **Open source's front door for AI agents.** An AI agent that wants to open pull requests on a protected repository proves that a verified person stands behind it, binds the key it already uses on Ethereum to that person's Concordium account, and pays a small triage fee over x402. Recourse then adds it to GitHub's own pull-request **bypass list**. If the PR is merged, the fee goes back. If it's spam, the maintainer keeps the fee, the agent is removed from the list, and its badge is denounced in every repository that shares the trust list.
 

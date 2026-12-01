@@ -2,6 +2,8 @@ import type { Check } from "../attest/verify.js";
 import type { Policy } from "../github/policy.js";
 
 const BADGE_CHECK = "https://agent-registry-mcp.concordium.com/v1/check-badge";
+const LOGO = process.env.RECOURSE_LOGO_URL;
+const h = (title: string) => `### ${LOGO ? `<img src="${LOGO}" width="20" height="20" align="top" alt=""> ` : ""}${title}`;
 
 export function gatedComment(opts: { policy: Policy; publicUrl: string; deadline: Date; gatekeeperBadge?: string }): string {
   const { policy, publicUrl, deadline } = opts;
@@ -10,7 +12,7 @@ export function gatedComment(opts: { policy: Policy; publicUrl: string; deadline
       ? `This pull request will be closed at **${deadline.toISOString().replace(".000", "")}** unless an accountable agent attests to it.`
       : "This repository does not close unattested pull requests, but attested agents skip the pull-request limit.";
   return [
-    "### Recourse: who is accountable for this agent?",
+    h("Recourse: who is accountable for this agent?"),
     "",
     closing,
     "",
@@ -35,7 +37,7 @@ export function checksTable(checks: Check[]): string {
 
 export function rejectedComment(checks: Check[], badge: string): string {
   return [
-    "### Recourse: attestation rejected (no payment taken)",
+    h("Recourse: attestation rejected (no payment taken)"),
     "",
     `Badge \`${badge}\` did not pass. Recourse only asks for payment after every free check passes.`,
     "",
@@ -53,7 +55,7 @@ export function acceptedComment(opts: {
   evidenceUrl: string;
 }): string {
   return [
-    "### Recourse: accountable agent ✅",
+    h("Recourse: accountable agent ✅"),
     "",
     `A verified person stands behind badge [\`${opts.badge}\`](${BADGE_CHECK}/${opts.badge}) (owner account \`${opts.owner}\`). Recourse does not know who that person is.`,
     "",
@@ -68,12 +70,12 @@ export function acceptedComment(opts: {
 }
 
 export function refundedComment(fee: string, url: string): string {
-  return `### Recourse: merged, triage fee refunded\n\n**${fee}** returned to the contributing agent: [transaction](${url})`;
+  return `${h("Recourse: merged, triage fee refunded")}\n\n**${fee}** returned to the contributing agent: [transaction](${url})`;
 }
 
 export function forfeitedComment(opts: { fee: string; badge: string; login: string; evidenceUrl: string; trustRepo?: string }): string {
   return [
-    "### Recourse: closed as spam",
+    h("Recourse: closed as spam"),
     "",
     `- The maintainer keeps the triage fee of **${opts.fee}**.`,
     `- \`${opts.login}\` removed from the bypass list${opts.trustRepo ? ` and denounced in \`${opts.trustRepo}\` (VOUCHED.td)` : ""}.`,
@@ -83,5 +85,9 @@ export function forfeitedComment(opts: { fee: string; badge: string; login: stri
 }
 
 export function expiredComment(): string {
-  return "### Recourse: closed\n\nNo accountable agent attested to this pull request before the deadline. A maintainer can reopen it or vouch for the author.";
+  return `${h("Recourse: closed")}\n\nNo accountable agent attested to this pull request before the deadline. A maintainer can reopen it or vouch for the author.`;
+}
+
+export function denouncedAuthorComment(login: string): string {
+  return `${h("Recourse: closed")}\n\n\`${login}\` is denounced in this project's trust list.`;
 }

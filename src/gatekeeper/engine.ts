@@ -118,7 +118,7 @@ export class Gatekeeper {
     const trustVouch = this.d.trustRepo ? await this.trustVouch(login) : "unknown";
     if (vouch === "denounced" || trustVouch === "denounced") {
       this.d.ledger.append("pull.denounced_author", { repo, pull, login });
-      await this.d.gh.upsertStatus(repo, pull, `### Recourse: closed\n\n\`${login}\` is denounced in this project's trust list.`);
+      await this.d.gh.upsertStatus(repo, pull, render.denouncedAuthorComment(login));
       if (policy.mode === "gate") await this.d.gh.closePull(repo, pull);
       return "closed-denounced";
     }
