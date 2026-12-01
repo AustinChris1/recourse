@@ -76,12 +76,7 @@ export function Live() {
         <Strip status={s} statusError={status.error} network={network.data} networkError={network.error} ledger={ledger.data} />
         {s && !s.configured && <NotConnected status={s} />}
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
-          <div className="flex min-w-0 flex-col gap-6">
-            <Timeline ledger={ledger} status={s} />
-            <Panel title="Run the gate" icon={DoorClosed}>
-              <BadgeChecker gatekeeperBadge={s?.gatekeeperBadge ?? null} explorer={s?.explorer} compact embedded />
-            </Panel>
-          </div>
+          <Timeline ledger={ledger} status={s} />
           <aside className="flex flex-col gap-6">
             <Panel title="Gatekeeper identity" icon={BadgeCheck}>
               <Identity status={s} />
@@ -90,6 +85,11 @@ export function Live() {
               <Evidence explorer={s?.explorer} />
             </Panel>
           </aside>
+          <div className="lg:col-span-2">
+            <Panel title="Run the gate" icon={DoorClosed}>
+              <BadgeChecker gatekeeperBadge={s?.gatekeeperBadge ?? null} explorer={s?.explorer} compact embedded />
+            </Panel>
+          </div>
         </div>
       </main>
       <footer className="border-t border-line">

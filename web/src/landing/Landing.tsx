@@ -218,12 +218,12 @@ function Hero({ status, network, networkError }: { status?: Status; network?: Ne
               Explorer <ArrowUpRight className="size-3.5" aria-hidden />
             </a>
           </div>
-          <dl className="grid grid-cols-2 divide-x divide-line border-y border-line">
-            <div className="py-3 pr-4">
+          <dl className="grid grid-cols-1 divide-y divide-line border-y border-line min-[440px]:grid-cols-2 min-[440px]:divide-x min-[440px]:divide-y-0">
+            <div className="py-3 min-[440px]:pr-4">
               <dt className="text-xs text-mute">Latest block</dt>
               <dd className="tnum mt-1 font-mono text-xl text-paper">{networkError ? "unreachable" : network ? `#${num(network.blockHeight)}` : "…"}</dd>
             </div>
-            <div className="py-3 pl-4">
+            <div className="py-3 min-[440px]:pl-4">
               <dt className="text-xs text-mute">Agents registered</dt>
               <dd className="tnum mt-1 font-mono text-xl text-paper">{network ? num(network.agentsRegistered) : "…"}</dd>
             </div>
