@@ -1,0 +1,29 @@
+# Copy to .github/recourse.yml in a repository protected by Recourse.
+# Every field is optional; these are the defaults unless noted.
+
+# gate: close unattested PRs from unknown authors after grace_minutes.
+# bypass-only: never close; attested agents just skip GitHub's pull-request limit.
+mode: gate
+
+# Posted triage fee, paid by the contributing agent over x402 to the maintainer's agent.
+# amount is in atomic units (CCD has 6 decimals). asset is CCD or a Protocol-Level Token id.
+triage_fee:
+  amount: "1000000"
+  asset: CCD
+  display: 1 CCD
+
+grace_minutes: 60
+
+# When the maintainer's agent pays the fee back: merged, closed (any close that is not spam).
+refund_on: [merged]
+
+labels:
+  pending: "recourse:pending"
+  accountable: "recourse:accountable"
+  spam: "recourse:spam"     # adding this label forfeits the fee and denounces the badge
+
+# Logins never gated (dependabot[bot], renovate[bot], github-actions[bot] are always exempt).
+exempt: []
+
+# CAIP-2 namespace of the EVM key agents bind through CIS-8.
+eth_namespace: "eip155:1"
