@@ -24,6 +24,7 @@
     "env:init": "tsx src/scripts/init-env.ts",
     "env:set": "tsx src/scripts/set-env.ts",
     "agent:pr": "tsx src/scripts/agent-pr.ts",
+    "demo:agent": "tsx src/scripts/demo-agent.ts",
     "ledger:anchor": "tsx src/scripts/anchor-remote.ts",
     "tx:status": "tsx src/scripts/tx-status.ts",
     "demo:reset": "tsx src/scripts/demo-reset.ts"
