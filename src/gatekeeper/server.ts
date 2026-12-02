@@ -16,6 +16,7 @@ app.route("/", api);
 if (existsSync("public/index.html")) {
   app.use("/*", serveStatic({ root: "./public" }));
   app.get("/live", serveStatic({ path: "./public/live/index.html" }));
+  app.get("/docs", serveStatic({ path: "./public/docs/index.html" }));
 }
 
 serve({ fetch: app.fetch, port: config.port }, () => {

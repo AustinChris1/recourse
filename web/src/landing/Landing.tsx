@@ -111,6 +111,9 @@ function Nav() {
           <a href="#try" className="hidden rounded-lg px-3 py-2 text-mute transition-colors hover:text-paper sm:block">
             Try it
           </a>
+          <a href="/docs" className="rounded-lg px-3 py-2 text-mute transition-colors hover:text-paper">
+            Docs
+          </a>
           <a href={REPO_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-mute transition-colors hover:text-paper">
             <Logo name="github" label="GitHub" className="size-4" />
             <span className="hidden sm:inline">GitHub</span>

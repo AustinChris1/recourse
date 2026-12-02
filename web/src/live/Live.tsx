@@ -68,6 +68,7 @@ export function Live() {
             <a href="/" className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-mute hover:text-paper sm:inline-flex">
               <ArrowLeft className="size-4" aria-hidden /> Overview
             </a>
+            <a href="/docs" className="rounded-lg px-3 py-2 text-mute hover:text-paper">Docs</a>
             <a href={REPO_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-mute hover:text-paper">
               <Logo name="github" label="GitHub" className="size-4" /> <span className="hidden sm:inline">Source</span>
             </a>

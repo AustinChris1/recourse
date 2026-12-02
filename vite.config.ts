@@ -11,7 +11,7 @@ export default defineConfig({
   build: {
     outDir: resolve(import.meta.dirname, "public"),
     emptyOutDir: true,
-    rollupOptions: { input: { main: resolve(web, "index.html"), live: resolve(web, "live/index.html") } },
+    rollupOptions: { input: { main: resolve(web, "index.html"), live: resolve(web, "live/index.html"), docs: resolve(web, "docs/index.html") } },
   },
   // Local dev: the gatekeeper (pnpm gatekeeper) serves the API on :8402.
   server: { proxy: { "/v1": "http://localhost:8402" } },
