@@ -1,10 +1,19 @@
 // Opens a real pull request as an agent's own GitHub account: fork, branch, one-line change.
 export async function openAgentPr(opts: { repo: string; token: string; title: string; badge?: string }): Promise<{ number: number; url: string; author: string }> {
   const gh = async <T = Record<string, any>>(path: string, init?: RequestInit): Promise<T> => {
-    const res = await fetch(`https://api.github.com${path}`, {
-      ...init,
-      headers: { accept: "application/vnd.github+json", authorization: `Bearer ${opts.token}`, "content-type": "application/json" },
-    });
+    // Retries dropped connections only; GitHub's own HTTP errors are reported as they are.
+    let res: Response | undefined;
+    for (let i = 0; !res; i++) {
+      try {
+        res = await fetch(`https://api.github.com${path}`, {
+          ...init,
+          headers: { accept: "application/vnd.github+json", authorization: `Bearer ${opts.token}`, "content-type": "application/json" },
+        });
+      } catch (err) {
+        if (i >= 3) throw new Error(`cannot reach GitHub (${(err as Error).message}); check the connection`);
+        await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+      }
+    }
     if (!res.ok) throw new Error(`GitHub ${init?.method ?? "GET"} ${path}: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
     return res.status === 204 ? ({} as T) : ((await res.json()) as T);
   };
