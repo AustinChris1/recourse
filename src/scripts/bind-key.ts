@@ -4,6 +4,7 @@ import { loadSigner, submitBuild } from "../chain/concordium.js";
 import { uncompressedPublicKey } from "../attest/message.js";
 import { registry, type ExternalKey } from "../registry/client.js";
 import { args } from "./args.js";
+import { setEnv } from "./envfile.js";
 
 // Usage: pnpm agent:bind-key --role CONTRIBUTOR [--namespace eip155:1] [--token-id N]
 const a = args();
@@ -14,8 +15,9 @@ const tokenId = typeof a["token-id"] === "string" ? a["token-id"] : process.env[
 const ethKey = process.env[`${role}_ETH_KEY`];
 if (!ethKey) {
   const w = Wallet.createRandom();
-  console.log(`No ${role}_ETH_KEY set. Use your agent's existing EVM key, or this fresh one:\n${role}_ETH_KEY=${w.privateKey}\n(address ${w.address})`);
-  process.exit(1);
+  setEnv({ [`${role}_ETH_KEY`]: w.privateKey });
+  console.log(`No ${role}_ETH_KEY set: generated one and saved it to .env (address ${w.address}). Run this command again to bind it.`);
+  process.exit(0);
 }
 
 const owner = loadSigner(role);

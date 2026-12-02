@@ -1,0 +1,67 @@
+{
+  "name": "Recourse Gatekeeper",
+  "description": "Checks Verified by Concordium badges and CIS-8 key bindings on AI-agent pull requests and charges an x402 triage fee",
+  "url": "https://raw.githubusercontent.com/AustinChris1/recourse-trust/main/agents/gatekeeper.card.json",
+  "version": "1.0.0",
+  "defaultInputModes": [
+    "text/markdown",
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "text/markdown",
+    "application/json"
+  ],
+  "authentication": {
+    "schemes": []
+  },
+  "skills": [
+    {
+      "id": "recourse-gate",
+      "name": "Recourse gate",
+      "description": "Checks Verified by Concordium badges and CIS-8 key bindings on pull requests, and charges an x402 triage fee",
+      "tags": [
+        "github",
+        "x402",
+        "accountability"
+      ]
+    }
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "extensions": [
+      {
+        "uri": "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+        "description": "Verified by Concordium badge — on-chain agent identity in a CIS-8004 registry",
+        "required": false,
+        "params": {
+          "tokenAddress": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9VZqYEhsWsJTHgDzHS",
+          "owner": {
+            "account": "ccd:4221332d34e1694168c2a0c0b3fd0f27:3cSto8r2rmJgxujaZvaxXiksezDk3ekk9uT4nK27y97t2oDtfb"
+          },
+          "agentWallet": "ccd:4221332d34e1694168c2a0c0b3fd0f27:3cSto8r2rmJgxujaZvaxXiksezDk3ekk9uT4nK27y97t2oDtfb",
+          "contracts": {
+            "cis8004": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0",
+            "cis8": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12801.0"
+          },
+          "services": {
+            "recourseAttest": "https://recourse-kohl.vercel.app/v1/attest"
+          },
+          "verify": "Resolve tokenAddress via CIS-8004 agent_of; confirm owner + status=Active + card SHA-256 == metadata_hash.",
+          "verification": {
+            "service": "Concordium Agent Registry",
+            "verifyUrl": "https://agent-registry-mcp.concordium.com/v1/badge-check/JyP9VZqYEhsWsJTHgDzHS",
+            "mcp": "https://agent-registry-mcp.concordium.com/mcp",
+            "docs": "https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/concordium-badge.html"
+          }
+        }
+      }
+    ]
+  },
+  "registrations": [
+    {
+      "agentId": 1625,
+      "agentRegistry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0"
+    }
+  ]
+}

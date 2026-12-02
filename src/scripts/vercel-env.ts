@@ -17,7 +17,7 @@ const e = readEnv();
 const keyPath = e.GITHUB_APP_PRIVATE_KEY_PATH;
 const values: Record<string, string | undefined> = {
   RECOURSE_NETWORK: e.RECOURSE_NETWORK || "testnet",
-  PUBLIC_URL: site,
+  // PUBLIC_URL is left to Vercel's own VERCEL_PROJECT_PRODUCTION_URL (the CLI refuses PUBLIC_* names).
   RECOURSE_MODE: "webhook",
   RECOURSE_TRUST_REPO: e.RECOURSE_TRUST_REPO,
   RECOURSE_ADMIN_TOKEN: e.RECOURSE_ADMIN_TOKEN,

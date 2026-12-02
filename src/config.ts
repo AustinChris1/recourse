@@ -63,7 +63,8 @@ export const config = {
   registryMcpUrl: env("REGISTRY_MCP_URL", "https://agent-registry-mcp.concordium.com/mcp")!,
   dataDir: env("RECOURSE_DATA_DIR", process.env.VERCEL ? "/tmp/recourse" : "./data")!,
   port: Number(env("PORT", "8402")),
-  publicUrl: env("PUBLIC_URL", `http://localhost:${env("PORT", "8402")}`)!,
+  // Vercel provides its production domain itself, so PUBLIC_URL is optional there.
+  publicUrl: env("PUBLIC_URL", process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : `http://localhost:${env("PORT", "8402")}`)!,
 };
 
 export function explorerTx(hash: string): string {
