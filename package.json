@@ -22,7 +22,8 @@
     "github:app": "tsx src/scripts/github-app.ts",
     "vercel:env": "tsx src/scripts/vercel-env.ts",
     "env:init": "tsx src/scripts/init-env.ts",
-    "env:set": "tsx src/scripts/set-env.ts"
+    "env:set": "tsx src/scripts/set-env.ts",
+    "agent:pr": "tsx src/scripts/agent-pr.ts"
   },
   "license": "MIT",
   "dependencies": {

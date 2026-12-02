@@ -90,6 +90,8 @@ export async function attestPull(o: AttestOptions) {
     if (!payees.includes(offer.payTo)) throw new Error(`payTo ${offer.payTo} is not the gatekeeper badge's owner or agent wallet; not paying`);
     log(`gatekeeper badge ${info.gatekeeperBadge} is valid and owns payTo`);
   }
+  // x402 only pays default stablecoins unless an asset is opted in; allow exactly this one, capped at our limit.
+  client.setSpendControls({ allowedAssets: [{ network: config.caip2, asset: offer.asset, maxAmountPerPayment: o.maxFee.toString() }] });
   log(`paying ${offer.amount} ${offer.asset || "CCD"} to ${offer.payTo} (fee sponsored by ${String(offer.extra?.feePayer)})`);
   const payment = await http.createPaymentPayload(required);
   res = await post(http.encodePaymentSignatureHeader(payment));
