@@ -404,7 +404,8 @@ export class Gatekeeper {
     const build = await this.d.registry.build("build_set_metadata", {
       token_id: this.d.gatekeeperTokenId,
       key: "recourse.logHead",
-      value_hex: head,
+      // The registry rejects non-UTF-8 values (-7208), so the head is stored as its hex text.
+      value_hex: Buffer.from(head, "utf8").toString("hex"),
       sender: this.d.maintainer.base58,
     });
     const tx = await this.d.submitBuild(build, this.d.maintainer, this.d.sponsor);

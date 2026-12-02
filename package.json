@@ -23,7 +23,8 @@
     "vercel:env": "tsx src/scripts/vercel-env.ts",
     "env:init": "tsx src/scripts/init-env.ts",
     "env:set": "tsx src/scripts/set-env.ts",
-    "agent:pr": "tsx src/scripts/agent-pr.ts"
+    "agent:pr": "tsx src/scripts/agent-pr.ts",
+    "tx:status": "tsx src/scripts/tx-status.ts"
   },
   "license": "MIT",
   "dependencies": {

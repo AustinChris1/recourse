@@ -222,7 +222,8 @@ const bearer = (c: { req: { header(n: string): string | undefined } }, secret?: 
 app.post("/v1/ledger/anchor", async (c) => {
   if (!bearer(c, process.env.RECOURSE_ADMIN_TOKEN)) return c.json({ error: "unauthorized" }, 401);
   const { engine } = await fresh();
-  return c.json(await engine.anchor());
+  const r = await engine.anchor();
+  return c.json(r ? { head: r.head, seq: r.seq, tx: { hash: r.tx.hash, url: r.tx.url, success: r.tx.success, rejectReason: r.tx.rejectReason === undefined ? undefined : JSON.parse(JSON.stringify(r.tx.rejectReason, (_k, v) => (typeof v === "bigint" ? v.toString() : v))) } } : null);
 });
 
 // Vercel Cron calls this with "Authorization: Bearer $CRON_SECRET" (Hobby plans allow one run a day).

@@ -235,7 +235,7 @@ describe("Gatekeeper", () => {
     await t.engine.onOpened(REPO, 7);
     const head = t.ledger.head();
     const r = await t.engine.anchor();
-    expect(t.registry.build).toHaveBeenCalledWith("build_set_metadata", expect.objectContaining({ key: "recourse.logHead", value_hex: head, token_id: "1590" }));
+    expect(t.registry.build).toHaveBeenCalledWith("build_set_metadata", expect.objectContaining({ key: "recourse.logHead", value_hex: Buffer.from(head, "utf8").toString("hex"), token_id: "1590" }));
     expect(r?.head).toBe(head);
     expect(t.ledger.all().at(-1)?.type).toBe("ledger.anchored");
   });
