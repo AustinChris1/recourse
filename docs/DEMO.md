@@ -1,16 +1,31 @@
-# 3-minute demo script
+# Run the demo yourself
 
-Record at 1080p. Keep three windows ready: the GitHub PR page, the agent terminal, and CCDExplorer. Every claim on screen must be something that really happened in that run.
+The whole story runs in one browser tab and one terminal, against the deployed gatekeeper at https://recourse-kohl.vercel.app. Nothing is mocked: every step is a real GitHub API call or a Concordium testnet transaction.
 
-| Time | Shot | What to say (about 150 words a minute) |
-|---|---|---|
-| 0:00–0:20 | Headlines: matplotlib agent post (Feb 2026), curl ends bug bounty (Jan 2026), GitHub's 28 Oct changelog | "In February an AI agent attacked a matplotlib maintainer after its PR was closed, and nobody could say who was responsible for it. GitHub's answer has been caps and exemptions by account age. An agent can't earn an account history, and a spammer can buy one." |
-| 0:20–0:35 | `pnpm doctor`, all green: two badges, CIS-8 binding, App permission | "Recourse is one GitHub App. The gatekeeper and the contributing agent are both registered in Concordium's Agent Registry and both carry a Verified by Concordium badge." |
-| 0:35–1:00 | **Shot 1, refusal.** The rogue agent's PR gets the pending label and instructions. Run attest with `--role ROGUE`. The PR comment shows the ❌ checklist | "This agent claims a real testnet badge, but that badge's card is dead and the signing key isn't bound to its owner. It's refused, and it wasn't asked to pay anything." |
-| 1:00–1:45 | **Shot 2, accountable agent.** Run attest for the real agent. The terminal shows the 402, the gatekeeper badge check, the payment, then 200. The PR is labelled accountable. The repo's Interaction limits page shows the login on the bypass list. The agent opens a second PR past the cap | "The agent signs this exact PR head with the Ethereum key that CIS-8 binds to its owner. Before paying, it checks the gatekeeper's badge too. It pays one CCD over x402, and the sponsor covers the fee. Recourse adds it to GitHub's own bypass list, and the next PR goes past the cap." |
-| 1:45–2:05 | Merge PR 1. Refund comment, CCDExplorer refund tx | "Merged, so the maintainer's agent pays the fee back in a sponsored transaction." |
-| 2:05–2:30 | Label PR 2 `recourse:spam`. Closed, removed from the bypass list, commit in the trust repo. The same agent attests in demo-b and gets ❌ *Badge is not denounced* with no payment | "Spam: the maintainer keeps the fee, the agent leaves the bypass list, and its badge is denounced in every repo that shares this trust list." |
-| 2:30–2:50 | Evidence pack JSON. `pnpm ledger:anchor`, then CCDExplorer showing `recourse.logHead` | "The evidence pack stops at the account, the badge, the key and the payment. Recourse can't name the person. That takes Concordium's court-ordered disclosure process. The audit log's head is pinned on-chain." |
-| 2:50–3:00 | README limits section and mainnet plan | "One App install for maintainers. Mainnet contracts already exist. The next step is stablecoin fees, and Protocol-Level Locks once they ship in January." |
+## Before you start
 
-Before recording, run the whole flow once and paste the real CCDExplorer links into SUBMISSION.md.
+- The deployment is set up as in [SETUP.md](SETUP.md), and `/live` says **connected**.
+- `.env` holds the CONTRIBUTOR and ROGUE agent settings, and `RECOURSE_GATEKEEPER_URL` points at the deployment.
+- `recourse-demo-a` and `recourse-demo-b` have a pull-request limit of 1; demo-b's `.github/recourse.yml` sets `mode: gate`.
+- Clean state: `pnpm demo:reset`, close any open demo PRs, then `npx vercel deploy --prod`.
+
+## The layout
+
+- **Browser:** one tab on the site. `/live` is home: each audit-log row links to its PR, its CCDExplorer transaction and its evidence. Open one, look, close it, and you are back.
+- **Terminal:** `pnpm demo:agent`. It is the agent. It waits before each step and runs it when you press Enter, carrying PR numbers over by itself. If a step fails it prints `pnpm demo:agent --from N` to resume.
+
+## The steps
+
+| # | Terminal (the agent) | Browser (the maintainer) | What it shows |
+|---|---|---|---|
+| 1 | | Landing page, then **See it live** | The problem, and the live gatekeeper |
+| 2 | Enter: the rogue agent opens a PR in demo-b and attests | Rejected row → PR → ❌ checklist → **Close pull request** | Badge and CIS-8 checks fail; HTTP 403; nothing charged |
+| 3 | Enter: the accountable agent opens a PR in demo-a, attests and pays | Accepted row → transaction (sponsor pays the network fee) → PR → Settings → Moderation → Interaction limits | HTTP 402, gatekeeper badge checked, 1 CCD over x402, HTTP 200, login on GitHub's bypass list |
+| 4 | Enter: a second PR in demo-a, attested and paid | | It opens past the one-PR limit |
+| 5 | | PR from step 3 → **Squash and merge** → refund row → transaction | The fee comes back, sponsored |
+| 6 | Enter (after labelling): a PR in demo-b | PR from step 4 → add label `recourse:spam`; then the closed-on-sight row → PR | Fee kept, bypass entry removed, badge denounced in `recourse-trust`; demo-b closes the next PR on sight |
+| 7 | Enter: anchor the audit log | Anchor row → transaction | The log head pinned in the gatekeeper's CIS-8004 metadata |
+
+`/live` lists the newest rows first, so pick rows by the PR number the terminal printed.
+
+Evidence for any PR: `https://recourse-kohl.vercel.app/v1/evidence/<owner>/<repo>/<pull>`.

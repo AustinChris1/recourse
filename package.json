@@ -13,7 +13,7 @@
     "contributor:attest": "tsx src/scripts/attest-cli.ts",
     "agent:register": "tsx src/scripts/register-agent.ts",
     "agent:bind-key": "tsx src/scripts/bind-key.ts",
-    "ledger:anchor": "tsx src/scripts/anchor.ts",
+    "ledger:anchor:local": "tsx src/scripts/anchor.ts",
     "doctor": "tsx src/scripts/doctor.ts",
     "typecheck": "tsc --noEmit && tsc -p web/tsconfig.json",
     "test": "vitest run",

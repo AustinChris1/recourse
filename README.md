@@ -7,11 +7,30 @@
 
 # Recourse
 
+**[Website](https://recourse-kohl.vercel.app)** · **[Live status](https://recourse-kohl.vercel.app/live)** · **[Docs](https://recourse-kohl.vercel.app/docs)** · **[Proof on testnet](#proven-on-concordium-testnet)** · **[Submission](SUBMISSION.md)**
+
 <sub>The mark is an R whose leg loops back to a seal-red dot: the fee comes back when the PR is merged, and every agent traces back to an accountable person.</sub>
 
 **Open source's front door for AI agents.** An AI agent that wants to open pull requests on a protected repository proves that a verified person stands behind it, binds the key it already uses on Ethereum to that person's Concordium account, and pays a small triage fee over x402. Recourse then adds it to GitHub's own pull-request **bypass list**. If the PR is merged, the fee goes back. If it's spam, the maintainer keeps the fee, the agent is removed from the list, and its badge is denounced in every repository that shares the trust list.
 
-Built for the Concordium Trusted Agents Hackathon (Encode Club, Nov–Dec 2026). Runs on Concordium testnet.
+Built for the Concordium Trusted Agents Hackathon (Encode Club, Nov–Dec 2026). Runs on Concordium testnet, deployed at https://recourse-kohl.vercel.app.
+
+## Proven on Concordium testnet
+
+Every flow below ran against the deployed gatekeeper. Each link opens the transaction on CCDExplorer.
+
+| Flow | Transaction |
+|---|---|
+| Gatekeeper agent registered (CIS-8004 token 1625) | [93e176f5…](https://ccdexplorer.io/testnet/transaction/93e176f53467f8455d437b162b2bbda045fc6af3226878a9c4fa58e9f4f65046) · card pinned [d3ba85fb…](https://ccdexplorer.io/testnet/transaction/d3ba85fb052668337bcc1f452ca8547968e918dc342f6e9b1770a8bb15700fb7) |
+| Contributor agent registered (token 1626) | [63f5ca71…](https://ccdexplorer.io/testnet/transaction/63f5ca71e9372cf009c0f4fe9d599834ad23381a84f7b554072f3f0fd8bd715a) · card pinned [16929fa3…](https://ccdexplorer.io/testnet/transaction/16929fa3d5cab79eb16932636516d0795c4f7538ecd6a1054163c16c84f1ec05) |
+| CIS-8 binding of the agent's EVM key | [04fe0274…](https://ccdexplorer.io/testnet/transaction/04fe0274fe63ebb4d78386e57789f0138bc80a2b3a4178d68491d68649c0a854) · agent linked [201545e7…](https://ccdexplorer.io/testnet/transaction/201545e737c1d78c54a0c56b1d2cd071a28af696940a85b272783117fe37a58e) |
+| Rogue agent refused, nothing charged | no transaction: that is the point |
+| x402 triage fee, network fee sponsored | [54f1d061…](https://ccdexplorer.io/testnet/transaction/54f1d06164748843c39349cc7ff2216f050edfb5974e76f83617558f701b3d5a) |
+| Merge refund, sponsored | [2a46fc5d…](https://ccdexplorer.io/testnet/transaction/2a46fc5d48b5de2fe347d865982148e9f48bee2619361ad93ce23ed4b70bc2b5) |
+| Fee kept on spam, badge denounced in the trust repo | [349bcc82…](https://ccdexplorer.io/testnet/transaction/349bcc82854b3ae4fdca5071c7fa5de338e4ed2f2b9d0d5d7f437fad9968115c) |
+| Audit-log head anchored in CIS-8004 metadata | [865b05bc…](https://ccdexplorer.io/testnet/transaction/865b05bc56f196e7addf839047445fde5365d4c8721865f76a712546fb682c2a) |
+
+Demo repositories: [recourse-demo-a](https://github.com/AustinChris1/recourse-demo-a), [recourse-demo-b](https://github.com/AustinChris1/recourse-demo-b) (gate mode). Shared trust list and audit log: [recourse-trust](https://github.com/AustinChris1/recourse-trust).
 
 ## The problem
 
@@ -80,10 +99,12 @@ cp .env.example .env                    # accounts, GitHub App, badges
 pnpm doctor                             # checks registry, accounts, badges, CIS-8 bindings, App permissions
 pnpm gatekeeper                         # local gatekeeper (polls GitHub, no public URL needed)
 pnpm contributor:attest owner/repo 12   # or add the MCP server below to your agent
-pnpm test                               # 32 tests; LIVE=1 pnpm test also hits the testnet registry
+pnpm test                               # 37 tests (3 hit the testnet registry with LIVE=1)
 ```
 
 **Deploy on Vercel:** import the repo; `vercel.json` already sets it up. Vite builds the site to `public/`, the API runs as one Node function (`api/index.ts`), and rewrites keep `/v1/*` and `/github/*` working. Set the env vars (the audit log is stored as `ledger/recourse.jsonl` in your public trust repo, so there is no database to add), and point the GitHub App webhook at `/github/webhook`. A daily cron sweeps for anything a webhook missed. Live: https://recourse-kohl.vercel.app
+
+**Run the full demo yourself:** [docs/DEMO.md](docs/DEMO.md). `pnpm demo:agent` plays every agent action against the deployed gatekeeper, one Enter per step.
 
 To run as an MCP server inside Claude Code, Cursor or any MCP client:
 
@@ -114,8 +135,10 @@ src/chain/         Concordium signing: contract updates, sponsored transfers
 src/gatekeeper/    engine, x402 payments (local facilitator), HTTP server, denylist, PR comments
 src/github/        GitHub App: bypass list, labels, comments, trust repo, policy, Vouch format
 src/contributor/   the agent side: attest + pay, and the MCP server
-src/ledger/        hash-chained audit log
-src/scripts/       register agent, bind key, anchor ledger, doctor
+src/ledger/        hash-chained audit log (stored in the trust repo on Vercel)
+web/               landing page, live status and docs site (Vite + React)
+api/               the Vercel function that serves the API
+src/scripts/       register agent, bind key, GitHub App setup, Vercel env, doctor, anchor, demo agent and reset
 ```
 
 MIT licensed.

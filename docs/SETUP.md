@@ -264,15 +264,13 @@ Hobby limits you should know about: cron runs once a day (Pro allows every minut
 
 ## Part 7. Rehearse, then record
 
-Run the whole story once against the Vercel deployment, following [DEMO.md](DEMO.md):
+Run the whole story once against the Vercel deployment, following [DEMO.md](DEMO.md). In short:
 
-1. Rogue attest → ❌ and no payment
-2. Real attest → 402 → paid → ✅ and on the bypass list
-3. Merge → refund
-4. Second PR → label `recourse:spam` → closed, removed from the bypass list, commits appear in `recourse-trust`
-5. Same agent on `recourse-demo-b` → ❌ *Badge is not denounced*, no payment
-6. Anchor the log: `curl -X POST https://<project>.vercel.app/v1/ledger/anchor -H "Authorization: Bearer <RECOURSE_ADMIN_TOKEN>"`
-7. Open `https://<project>.vercel.app/v1/evidence/<you>/recourse-demo-a/2`
+1. `pnpm demo:reset`, close any open demo PRs, `npx vercel deploy --prod`.
+2. `pnpm demo:agent` in a terminal, the site's `/live` page in the browser.
+3. Press Enter for each agent step; merge, label spam and close PRs in the browser between them.
+4. Rogue → HTTP 403, no payment. Accountable agent → 402 → paid → 200, on the bypass list. Merge → refund. Spam label → fee kept, denounced. demo-b → closed on sight. Anchor → `recourse.logHead` on chain.
+5. Open `https://<project>.vercel.app/v1/evidence/<you>/recourse-demo-a/<pull>` for the evidence pack.
 
 Copy every CCDExplorer link (registrations, key binding, payment, refund, anchor) into [SUBMISSION.md](../SUBMISSION.md). Optionally, set `RECOURSE_LOGO_URL` to `https://raw.githubusercontent.com/<you>/<repo>/main/assets/brand/mark.svg` so the PR comments show the mark on camera.
 
