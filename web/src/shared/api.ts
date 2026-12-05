@@ -131,6 +131,7 @@ export function useLive<T>(path: string | null, everyMs = 0): Live<T> {
 }
 
 export const REPO_URL = "https://github.com/AustinChris1/recourse";
+export const DEMO_VIDEO = "https://youtu.be/vtEm3uRqBtU";
 export const BADGE_REST = "https://agent-registry-mcp.concordium.com/v1/check-badge";
 // A real testnet agent (token 0) whose Agent Card URL returns 404: a genuine failing badge.
 export const FAILING_BADGE = "JyP9TtQC3HCNrTYR3sc2T";

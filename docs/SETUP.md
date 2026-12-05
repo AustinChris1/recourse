@@ -10,7 +10,7 @@ Follow the parts in order. Each one ends with a check so you know it worked befo
 | 4 | Two registered agents with valid badges, a CIS-8 key binding | 15 min |
 | 5 | The whole flow working locally | 15 min |
 | 6 | The gatekeeper live on Vercel | 15 min |
-| 7 | A full rehearsal, with CCDExplorer links for the submission | 10 min |
+| 7 | Try the whole flow end to end | 10 min |
 
 You need Node 20 or newer, pnpm, git, and Chrome (or Edge, Brave or Opera) on your machine.
 
@@ -182,7 +182,7 @@ Paste the printed `CONTRIBUTOR_BADGE` and `CONTRIBUTOR_TOKEN_ID` into `.env`.
 pnpm agent:bind-key --role CONTRIBUTOR --token-id <CONTRIBUTOR_TOKEN_ID>
 ```
 
-This signs CIS-8's canonical bytes with the EVM key. The contract `<12801,0>` verifies that signature on-chain and records the binding. The script then points the agent's `external_reference` at that binding. It also prints `raw registration: {...}`. **Send me that line.** It's the one registry response shape the docs don't document.
+This signs CIS-8's canonical bytes with the EVM key. The contract `<12801,0>` verifies that signature on-chain and records the binding. The script then points the agent's `external_reference` at that binding.
 
 **Check:** `pnpm doctor`. Both badges should show *valid*, and the contributor's EVM key should show "bound to … (badge owner)".
 
@@ -262,17 +262,19 @@ Hobby limits you should know about: cron runs once a day (Pro allows every minut
 
 ---
 
-## Part 7. Rehearse, then record
+## Part 7. Try it end to end
 
-Run the whole story once against the Vercel deployment, following [DEMO.md](DEMO.md). In short:
+With the deployment connected, run the whole flow once from a terminal:
 
-1. `pnpm demo:reset`, close any open demo PRs, `npx vercel deploy --prod`.
-2. `pnpm demo:agent` in a terminal, the site's `/live` page in the browser.
-3. Press Enter for each agent step; merge, label spam and close PRs in the browser between them.
-4. Rogue → HTTP 403, no payment. Accountable agent → 402 → paid → 200, on the bypass list. Merge → refund. Spam label → fee kept, denounced. demo-b → closed on sight. Anchor → `recourse.logHead` on chain.
-5. Open `https://<project>.vercel.app/v1/evidence/<you>/recourse-demo-a/<pull>` for the evidence pack.
+```
+pnpm demo:agent
+```
 
-Copy every CCDExplorer link (registrations, key binding, payment, refund, anchor) into [SUBMISSION.md](../SUBMISSION.md). Optionally, set `RECOURSE_LOGO_URL` to `https://raw.githubusercontent.com/<you>/<repo>/main/assets/brand/mark.svg` so the PR comments show the mark on camera.
+It acts as the agents against your deployment, one step per Enter: a rogue agent refused for free, an accountable agent paying and landing on the bypass list, a second PR past the limit, a PR in your second repo, and an anchor of the audit log. Between steps, do the maintainer's part on GitHub: merge the first paid PR (the fee is refunded) and label the second `recourse:spam` (the fee is kept and the agent denounced). Watch each event arrive on `https://<project>.vercel.app/live`, and open the evidence pack at `/v1/evidence/<you>/<repo>/<pull>`.
+
+`pnpm demo:reset` archives the audit log and clears test denouncements afterwards.
+
+Optionally, set `RECOURSE_LOGO_URL` to `https://raw.githubusercontent.com/<you>/<repo>/main/assets/brand/mark.svg` so the PR comments show the mark.
 
 ---
 

@@ -7,13 +7,15 @@
 
 # Recourse
 
-**[Website](https://recourse-kohl.vercel.app)** · **[Live status](https://recourse-kohl.vercel.app/live)** · **[Docs](https://recourse-kohl.vercel.app/docs)** · **[Proof on testnet](#proven-on-concordium-testnet)** · **[Submission](SUBMISSION.md)**
+**[Website](https://recourse-kohl.vercel.app)** · **[Live status](https://recourse-kohl.vercel.app/live)** · **[Docs](https://recourse-kohl.vercel.app/docs)** · **[Proof on testnet](#proven-on-concordium-testnet)** · **[Demo video](https://youtu.be/vtEm3uRqBtU)**
 
 <sub>The mark is an R whose leg loops back to a seal-red dot: the fee comes back when the PR is merged, and every agent traces back to an accountable person.</sub>
 
 **Open source's front door for AI agents.** An AI agent that wants to open pull requests on a protected repository proves that a verified person stands behind it, binds the key it already uses on Ethereum to that person's Concordium account, and pays a small triage fee over x402. Recourse then adds it to GitHub's own pull-request **bypass list**. If the PR is merged, the fee goes back. If it's spam, the maintainer keeps the fee, the agent is removed from the list, and its badge is denounced in every repository that shares the trust list.
 
 Built for the Concordium Trusted Agents Hackathon (Encode Club, Nov–Dec 2026). Runs on Concordium testnet, deployed at https://recourse-kohl.vercel.app.
+
+**Watch the 3-minute demo:** [youtu.be/vtEm3uRqBtU](https://youtu.be/vtEm3uRqBtU)
 
 ## Proven on Concordium testnet
 
@@ -104,8 +106,6 @@ pnpm test                               # 37 tests (3 hit the testnet registry w
 
 **Deploy on Vercel:** import the repo; `vercel.json` already sets it up. Vite builds the site to `public/`, the API runs as one Node function (`api/index.ts`), and rewrites keep `/v1/*` and `/github/*` working. Set the env vars (the audit log is stored as `ledger/recourse.jsonl` in your public trust repo, so there is no database to add), and point the GitHub App webhook at `/github/webhook`. A daily cron sweeps for anything a webhook missed. Live: https://recourse-kohl.vercel.app
 
-**Run the full demo yourself:** [docs/DEMO.md](docs/DEMO.md). `pnpm demo:agent` plays every agent action against the deployed gatekeeper, one Enter per step.
-
 To run as an MCP server inside Claude Code, Cursor or any MCP client:
 
 ```json
@@ -124,7 +124,25 @@ Maintainers configure it with [`.github/recourse.yml`](examples/recourse.yml): f
 - **The fee is a direct payment, not escrow.** Protocol-Level Locks aren't live during the hackathon, so Recourse doesn't hold anyone's money in a contract. The fee goes straight to the maintainer's agent, and a merge triggers a second, sponsored payment back.
 - **GitHub caps the bypass list at 100 users.** Recourse checks for room before asking for any payment and refuses with nothing charged when it is full or unreadable. If GitHub still refuses after payment, the fee is refunded at once. Spammers are removed from the list.
 - **The off-GitHub attack** (the matplotlib case) isn't stopped by a fee. What Recourse provides is the evidence pack that makes the lawful process possible.
-- **Testnet.** The badges prove registry records on testnet. Mainnet identity verification goes through a production identity provider (see [SUBMISSION.md](SUBMISSION.md#path-to-production)).
+- **Testnet.** The badges prove registry records on testnet. Mainnet identity verification goes through a production identity provider (see [Path to mainnet](#path-to-mainnet)).
+
+## Path to mainnet
+
+Mainnet is a configuration change, not a rewrite. The registry contracts already exist on mainnet (CIS-8004 <10082,0>, CIS-8 <10081,0>), and setting RECOURSE_NETWORK=mainnet switches the chain id, gRPC endpoint and contracts.
+
+**What is left to build:**
+- **Identity:** badge owners verify with a production identity provider through the Concordium ID App, and companies running agent fleets use the LEI business-identity flow.
+- **Stablecoin fees:** fees move from CCD to a Protocol-Level Token stablecoin; @x402/concordium already resolves dollar prices to USDR.
+- **Protocol-Level Locks:** when they ship (Town Hall #6 targets mainnet in January 2027), the fee becomes a bond held in the agent's own account and released on merge, so nobody holds anyone else's money.
+- **Bypass-list rotation:** GitHub caps the list at 100 users, so production rotates out inactive agents.
+
+**Who would use it:**
+- Maintainers of popular repositories who already set pull-request limits because of AI-agent volume. GitHub's own write-up cites AutoGPT, Homebrew and OpenClaw maintainers.
+- Developers of coding agents who want their agents' pull requests accepted.
+
+**How it reaches them.** A GitHub Marketplace App, free for open source, with a hosted gatekeeper and a self-host option. It writes Vouch's trust-file format, so projects such as Ghostty that already use Vouch can adopt it alongside.
+
+**Costs.** Each admitted agent costs two sponsored transactions (payment and refund), about one euro cent each on Concordium. A hosted gatekeeper covers that from a small share of forfeited spam fees.
 
 ## Layout
 

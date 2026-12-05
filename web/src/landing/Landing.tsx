@@ -1,7 +1,7 @@
 import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
-import { ArrowRight, ArrowUpRight, BadgeCheck, Coins, DoorOpen, GitPullRequest, KeyRound, Radio, Undo2 } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BadgeCheck, Coins, DoorOpen, GitPullRequest, KeyRound, Play, Radio, Undo2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { REPO_URL, useLive, type Network, type Status } from "../shared/api";
+import { DEMO_VIDEO, REPO_URL, useLive, type Network, type Status } from "../shared/api";
 import { BadgeChecker } from "../shared/BadgeChecker";
 import { num, short } from "../shared/format";
 import { dotX, dotY, Logo, Mark, MARK_SIZE, Wordmark } from "../shared/Mark";
@@ -189,6 +189,9 @@ function Hero({ status, network, networkError }: { status?: Status; network?: Ne
             <motion.div initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.75, duration: 0.8, ease }} className="flex flex-wrap gap-3">
               <a href="/live" className="group inline-flex items-center gap-2 rounded-xl bg-seal px-6 py-3.5 font-semibold text-ink shadow-[0_10px_30px_-10px_rgba(228,87,46,0.7)] transition-[transform,background-color] duration-200 ease-out-expo hover:bg-seal-soft active:scale-[0.97]">
                 See it live <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden />
+              </a>
+              <a href={DEMO_VIDEO} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-line px-6 py-3.5 font-medium text-paper transition-colors hover:border-paper/60">
+                <Play className="size-4 text-seal" aria-hidden /> Watch the demo
               </a>
               <a href={REPO_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-line px-6 py-3.5 font-medium text-paper transition-colors hover:border-paper/60">
                 <Logo name="github" label="" className="size-4" /> Read the code
@@ -440,6 +443,9 @@ function Close() {
         <Reveal delay={0.1} className="flex flex-wrap gap-3">
           <a href="/live" className="group inline-flex items-center gap-2 rounded-xl bg-seal px-6 py-3.5 font-semibold text-ink transition-[transform,background-color] duration-200 ease-out-expo hover:bg-seal-soft active:scale-[0.97]">
             Open the live status <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden />
+          </a>
+          <a href={DEMO_VIDEO} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-line px-6 py-3.5 font-medium transition-colors hover:border-paper/60">
+            <Play className="size-4 text-seal" aria-hidden /> Watch the 3-minute demo
           </a>
           <a href={REPO_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-line px-6 py-3.5 font-medium transition-colors hover:border-paper/60">
             Source on GitHub <ArrowUpRight className="size-4" aria-hidden />
