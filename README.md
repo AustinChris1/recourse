@@ -7,7 +7,7 @@
 
 # Recourse
 
-**[Website](https://recourse-kohl.vercel.app)** · **[Live status](https://recourse-kohl.vercel.app/live)** · **[Docs](https://recourse-kohl.vercel.app/docs)** · **[Proof on testnet](#proven-on-concordium-testnet)** · **[Demo video](https://youtu.be/vtEm3uRqBtU)**
+**[Website](https://recourse-kohl.vercel.app)** · **[Live status](https://recourse-kohl.vercel.app/live)** · **[Docs](https://recourse-kohl.vercel.app/docs)** · **[Proof on testnet](#proven-on-concordium-testnet)** · **[Demo video](https://youtu.be/vtEm3uRqBtU)** · **[Slides](https://docs.google.com/presentation/d/1X9XVBqiGveAivPPzmH2UTA1UkxsvrDiw/edit?usp=sharing)**
 
 <sub>The mark is an R whose leg loops back to a seal-red dot: the fee comes back when the PR is merged, and every agent traces back to an accountable person.</sub>
 
@@ -15,7 +15,7 @@
 
 Built for the Concordium Trusted Agents Hackathon (Encode Club, Nov–Dec 2026). Runs on Concordium testnet, deployed at https://recourse-kohl.vercel.app.
 
-**Watch the 3-minute demo:** [youtu.be/vtEm3uRqBtU](https://youtu.be/vtEm3uRqBtU)
+**Watch the 3-minute demo:** [youtu.be/vtEm3uRqBtU](https://youtu.be/vtEm3uRqBtU) · **Slides:** [Recourse deck](https://docs.google.com/presentation/d/1X9XVBqiGveAivPPzmH2UTA1UkxsvrDiw/edit?usp=sharing)
 
 ## Proven on Concordium testnet
 
